@@ -146,7 +146,7 @@ export default async function TodayPage() {
             <span className="text-xs text-slate-500">En eski önce</span>
           </div>
           {items.length ? (
-            <div className="xl:h-0 xl:min-h-[320px] xl:flex-1 xl:overflow-y-auto xl:pr-1">
+            <div className={noNumber.length ? "xl:max-h-[560px] xl:overflow-y-auto xl:pr-1" : "xl:h-0 xl:min-h-[320px] xl:flex-1 xl:overflow-y-auto xl:pr-1"}>
               <ul className="space-y-3">
                 {items.slice(0, 40).map((it, i) => (
                   <AgendaRow key={`${it.kind}-${it.lead.id}`} it={it} pageId={pageId} className={i >= 6 ? "hidden xl:block" : ""} />
@@ -165,16 +165,37 @@ export default async function TodayPage() {
           ) : null}
 
           {noNumber.length ? (
-            <Link href="/admin/leads?mesaj=numarasiz" className="mt-6 flex shrink-0 items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 hover:border-[#2aa9b3]">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-                <PhoneOff className="h-5 w-5" aria-hidden />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-semibold text-slate-900">{noNumber.length} kişi numara bırakmadı</span>
-                <span className="block text-[13px] text-slate-500">Mesajla yazdılar ama telefon vermediler: sohbetten numara istenebilir.</span>
-              </span>
-              <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
-            </Link>
+            // 30.11 kullanıcı: "burası boş": kart sütunun kalanını doldurur; numara bırakmayan son kişiler kendi içinde kayan listede
+            <section className="mt-6 flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 xl:flex-1" aria-labelledby="numarasiz">
+              <Link href="/admin/leads?mesaj=numarasiz" className="-m-1 flex shrink-0 items-center gap-3.5 rounded-xl p-1 hover:bg-slate-50">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                  <PhoneOff className="h-5 w-5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span id="numarasiz" className="block text-[15px] font-semibold text-slate-900">
+                    {noNumber.length} kişi numara bırakmadı
+                  </span>
+                  <span className="block text-[13px] text-slate-500">Mesajla yazdılar ama telefon vermediler: sohbetten numara istenebilir.</span>
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
+              </Link>
+              <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">En son yazanlar</p>
+              <ul className="mt-1 max-h-[280px] divide-y divide-slate-100 overflow-y-auto pr-1 xl:h-0 xl:max-h-none xl:min-h-[150px] xl:flex-1">
+                {[...noNumber]
+                  .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+                  .slice(0, 40)
+                  .map((l) => (
+                    <li key={l.id}>
+                      <Link href={`/admin/leads?id=${l.id}#talep`} className="group flex items-center justify-between gap-3 py-2.5 text-[13px]">
+                        <span className="min-w-0 truncate font-medium text-slate-800 group-hover:text-[#0d6570]">{l.name || "İsimsiz"}</span>
+                        <span className="shrink-0 text-xs text-slate-500">
+                          {(l.source || "").toLowerCase().startsWith("instagram") ? "Instagram" : "Messenger"} · {durationLabel(Math.max(0, now.getTime() - l.createdAt.getTime()))} önce
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+              </ul>
+            </section>
           ) : null}
         </section>
 

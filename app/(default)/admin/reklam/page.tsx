@@ -151,10 +151,10 @@ export default async function AdReportPage(props: { searchParams?: Promise<{ don
       </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <ChartCard title="Geliş yolu" sub={`Talep nereden yazdı, kaçı numara bıraktı · ${periodLabel}`}>
+        <ChartCard title="Geliş yolu" sub={`Talep nereden yazdı, kaçı numara bıraktı · ${periodLabel}`} className="flex flex-col">
           {origins.length ? (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200">
-              <table className="w-full min-w-[520px] text-sm">
+            <div className="flex-1 overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="h-full w-full min-w-[520px] text-sm">
                 <thead className="bg-slate-50">
                   <tr>
                     {["Geliş yolu", "Talep", "Numara bıraktı", "Nitelikli", "Satış"].map((h, i) => (

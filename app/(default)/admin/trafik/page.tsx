@@ -109,13 +109,15 @@ export default async function TrafficPage(props: { searchParams?: Promise<{ done
 
   const now = new Date();
   const { dateRanges, timeDim } = ga4Range(period);
-  const [totals, series, channels, sources, pages, countries, devices, events, live] = await Promise.all([
+  const [totals, series, channels, sources, pages, countries, cities, devices, events, live] = await Promise.all([
     ga4Report({ dateRanges, metrics: ["activeUsers", "newUsers", "sessions", "screenPageViews", "engagementRate", "averageSessionDuration"].map((name) => ({ name })) }),
     ga4Report({ dateRanges, dimensions: [{ name: timeDim }], metrics: [{ name: "sessions" }], orderBys: [{ dimension: { dimensionName: timeDim } }], limit: 500 }),
     ga4Report({ dateRanges, dimensions: [{ name: "sessionDefaultChannelGroup" }], metrics: [{ name: "sessions" }], orderBys: [{ metric: { metricName: "sessions" }, desc: true }] }),
     ga4Report({ dateRanges, dimensions: [{ name: "sessionSourceMedium" }], metrics: [{ name: "sessions" }], orderBys: [{ metric: { metricName: "sessions" }, desc: true }], limit: 10 }),
     ga4Report({ dateRanges, dimensions: [{ name: "pagePath" }], metrics: [{ name: "screenPageViews" }], orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }], limit: 10 }),
     ga4Report({ dateRanges, dimensions: [{ name: "countryId" }], metrics: [{ name: "activeUsers" }], orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }], limit: 10 }),
+    // 30.11 kullanıcı: "burası boş" (Ülkeler tek kalıyordu): yanına şehirler
+    ga4Report({ dateRanges, dimensions: [{ name: "city" }], metrics: [{ name: "activeUsers" }], orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }], limit: 10 }),
     ga4Report({ dateRanges, dimensions: [{ name: "deviceCategory" }], metrics: [{ name: "sessions" }], orderBys: [{ metric: { metricName: "sessions" }, desc: true }] }),
     ga4Report({
       dateRanges,
@@ -228,6 +230,14 @@ export default async function TrafficPage(props: { searchParams?: Promise<{ done
             })}
             color="#7c3aed"
           />
+          </div>
+        </ChartCard>
+        <ChartCard title="Şehirler" sub="Ziyaretçi">
+          <div className="max-h-[360px] overflow-y-auto pr-1">
+            <BarList
+              items={rowsOf(cities).map((r) => ({ key: r.dims[0] || "?", label: r.dims[0] && r.dims[0] !== "(not set)" ? r.dims[0] : "Bilinmiyor", count: r.vals[0] }))}
+              color="#7c3aed"
+            />
           </div>
         </ChartCard>
       </div>

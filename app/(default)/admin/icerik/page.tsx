@@ -92,7 +92,8 @@ export default async function ContentHome(props: { searchParams?: Promise<{ degi
       ).map(([group, title, tint]) => (
         <section key={group}>
           <h2 className="mt-8 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">{title}</h2>
-          <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {/* son satır eksik kalmasın: 8 sayfa metni 4'lü, 6 proje 3'lü */}
+          <div className={`mt-3 grid gap-3 md:grid-cols-2 ${group === "sayfa" ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
             {Object.entries(SCOPES)
               .filter(([, s]) => s.group === group)
               .map(([key, s]) => {
@@ -118,7 +119,7 @@ export default async function ContentHome(props: { searchParams?: Promise<{ degi
       ))}
 
       <h2 className="mt-8 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Listeler</h2>
-      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {(
           [
             ["haber", PenLine, posts],
@@ -179,7 +180,8 @@ export default async function ContentHome(props: { searchParams?: Promise<{ degi
                 ) : (
                   <Link
                     key={n}
-                    href={n === 1 ? "/admin/icerik#degisiklikler" : `/admin/icerik?degisiklik=${n}#degisiklikler`}
+                    href={n === 1 ? "/admin/icerik" : `/admin/icerik?degisiklik=${n}`}
+                    scroll={false}
                     aria-current={n === logPage ? "page" : undefined}
                     className={`inline-flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm font-medium ${n === logPage ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
                   >

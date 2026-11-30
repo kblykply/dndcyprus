@@ -65,7 +65,21 @@ function pathOf(url: string) {
   }
 }
 
-export default async function HeatmapPage(props: { searchParams?: Promise<{ donem?: string; mesaj?: string }> } = {}) {
+/** Sayfalar tablosu: sayfa başına satır (30.11 kullanıcı: "sonsuza kadar aşağı kaymasın, sayfa numarası olsun") */
+const PAGE_ROWS = 8;
+
+/** Sayfa numaraları: ilk, son ve seçilinin çevresi; aralar "…" */
+function pageList(cur: number, total: number): (number | null)[] {
+  const list = [...new Set([1, total, cur - 1, cur, cur + 1].filter((n) => n >= 1 && n <= total))].sort((a, b) => a - b);
+  const out: (number | null)[] = [];
+  list.forEach((n, i) => {
+    if (i && n - list[i - 1] > 1) out.push(null);
+    out.push(n);
+  });
+  return out;
+}
+
+export default async function HeatmapPage(props: { searchParams?: Promise<{ donem?: string; mesaj?: string; sayfa?: string }> } = {}) {
   const store = await cookies();
   if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/isi-haritasi");
   const sp = (await props.searchParams) ?? {};
@@ -138,6 +152,8 @@ export default async function HeatmapPage(props: { searchParams?: Promise<{ done
   const { rows, dayCount } = await loadClarity(period.days, cyprusDay(new Date()));
   const byDim = (d: string) => rows.filter((r) => r.dimension === d).map((r) => r.data as ClarityResponse);
   const pages = clarityAggregate(byDim("URL"), "URL");
+  const tablePages = Math.max(1, Math.ceil(pages.length / PAGE_ROWS));
+  const tablePage = Math.min(tablePages, Math.max(1, Math.floor(Number(sp.sayfa) || 1)));
   const devices = clarityAggregate(byDim("Device"), "Device");
   const channels = clarityAggregate(byDim("Channel"), "Channel");
   const t = clarityTotals(devices.length ? devices : pages);
@@ -197,7 +213,12 @@ export default async function HeatmapPage(props: { searchParams?: Promise<{ done
             <Kpi label="Hızlı geri dönüş" value={fmt(t.quickback)} icon={<Undo2 className="h-5 w-5" strokeWidth={1.8} aria-hidden />} sub={`Etkilenen oturum: ${pct(weighted(t.quickbackW, t.sessions))}`} />
           </div>
 
-          <ChartCard title="Sayfalar" sub="Her sayfanın ısı haritası Clarity'de açılır" className="mt-5">
+          <ChartCard
+            title="Sayfalar"
+            sub="Her sayfanın ısı haritası Clarity'de açılır"
+            className="mt-5"
+            right={pages.length > PAGE_ROWS ? <span className="text-xs text-slate-500">{pages.length} sayfa · {tablePage} / {tablePages}</span> : undefined}
+          >
             {pages.length ? (
               <div className="overflow-x-auto rounded-2xl border border-slate-200">
                 <table className="w-full min-w-[760px] text-sm">
@@ -211,7 +232,7 @@ export default async function HeatmapPage(props: { searchParams?: Promise<{ done
                     </tr>
                   </thead>
                   <tbody>
-                    {pages.slice(0, 25).map((s) => {
+                    {pages.slice((tablePage - 1) * PAGE_ROWS, tablePage * PAGE_ROWS).map((s) => {
                       const scroll = weighted(s.scrollW, s.sessions);
                       return (
                         <tr key={s.value} className="border-t border-slate-100">
@@ -253,15 +274,38 @@ export default async function HeatmapPage(props: { searchParams?: Promise<{ done
             ) : (
               <Empty />
             )}
+            {tablePages > 1 ? (
+              <nav className="mt-4 flex flex-wrap items-center justify-end gap-1.5" aria-label="Tablo sayfaları">
+                {pageList(tablePage, tablePages).map((n, k) =>
+                  n === null ? (
+                    <span key={`b${k}`} className="px-1 text-slate-400">
+                      …
+                    </span>
+                  ) : (
+                    <Link
+                      key={n}
+                      href={`/admin/isi-haritasi?${new URLSearchParams({ ...(period.key !== "30g" ? { donem: period.key } : {}), ...(n > 1 ? { sayfa: String(n) } : {}) })}`}
+                      scroll={false}
+                      aria-current={n === tablePage ? "page" : undefined}
+                      className={`inline-flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm font-medium ${n === tablePage ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+                    >
+                      {n}
+                    </Link>
+                  ),
+                )}
+              </nav>
+            ) : null}
           </ChartCard>
 
           <div className="mt-5 grid gap-5 lg:grid-cols-2">
-            <ChartCard title="Cihazlar" sub="Oturum dağılımı">
+            <ChartCard title="Cihazlar" sub="Oturum dağılımı" className="flex flex-col">
+              <div className="flex flex-1 flex-col justify-center">
               <Donut
                 items={devices.map((d) => ({ key: d.value, label: DEVICE_TR[d.value] ?? d.value, count: d.sessions, color: DEVICE_COLORS[d.value] ?? "#94a3b8" }))}
                 total={devices.reduce((s, d) => s + d.sessions, 0)}
                 centerLabel="oturum"
               />
+              </div>
             </ChartCard>
             <ChartCard title="Kanallar" sub="Ziyaretin geldiği kanal (Clarity)">
               <BarList

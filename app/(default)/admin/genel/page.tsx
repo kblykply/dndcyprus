@@ -267,8 +267,8 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
             <p className="text-sm text-slate-500">Henüz talep yok.</p>
           )}
         </ChartCard>
-        <ChartCard title="Veri kaynakları" sub="Panele bağlı ve kurulum bekleyen sistemler">
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ChartCard title="Veri kaynakları" sub="Panele bağlı ve kurulum bekleyen sistemler" className="flex flex-col">
+        <ul className="grid flex-1 auto-rows-fr gap-3">
           {[
             { name: "Web sitesi formları", ok: true, note: lastWeb ? `Son talep ${cyprusDateTime(lastWeb.createdAt).date}` : "Bağlı, henüz talep yok" },
             { name: "Google Analytics 4", ok: ga4Configured(), note: ga4Configured() ? "Site Trafiği sayfasında" : "Site trafiği için okuma izni bekleniyor" },
