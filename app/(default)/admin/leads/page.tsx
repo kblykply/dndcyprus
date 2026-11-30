@@ -725,7 +725,7 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
         {/* Seçili talep */}
         {detail ? (
           <aside
-            className={`${explicit ? "block" : "hidden xl:block"} rounded-3xl border border-slate-200 bg-white xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:overscroll-contain`}
+            className={`${explicit ? "block" : "hidden xl:block"} rounded-3xl border border-slate-200 bg-white xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto`}
             aria-label="Talep ayrıntısı"
           >
             <div>

@@ -263,7 +263,7 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
                 <CircleSlash className="h-5 w-5 text-[#0d6570]" aria-hidden /> Yanıtsız sohbetler ({missed.length})
               </h2>
               <p className="mt-1 text-xs text-slate-500">Bu dönemde ekipten hiç yazılı cevap almayan sohbetler; en yenisi üstte. Talebi açıp durumuna bakabilirsiniz.</p>
-              <ul className="mt-4 max-h-[360px] divide-y divide-slate-100 overflow-y-auto overscroll-contain pr-1">
+              <ul className="mt-4 max-h-[360px] divide-y divide-slate-100 overflow-y-auto pr-1">
                 {missed.slice(0, 30).map((m) => {
                   const lead = m.l ? leadOf.get(m.l) : undefined;
                   const st = lead ? statusInfo(lead.status) : null;

@@ -195,27 +195,27 @@ export default async function TrafficPage(props: { searchParams?: Promise<{ done
       {/* 30.11 kullanıcı: "satırda 2 kart, abartı aşağı kayıyor": satırda iki kart, uzun liste kart içinde kayar */}
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <ChartCard title="Kanallar" sub="GA4 varsayılan kanal grubu">
-          <div className="max-h-[360px] overflow-y-auto overscroll-contain pr-1">
+          <div className="max-h-[360px] overflow-y-auto pr-1">
           <BarList items={rowsOf(channels).map((r) => ({ key: r.dims[0], label: CHANNEL_TR[r.dims[0]] ?? r.dims[0], count: r.vals[0] }))} total={sessions || undefined} />
           </div>
         </ChartCard>
         <ChartCard title="Kaynak / ortam" sub="En çok oturum getiren 10 kaynak">
-          <div className="max-h-[360px] overflow-y-auto overscroll-contain pr-1">
+          <div className="max-h-[360px] overflow-y-auto pr-1">
           <BarList items={rowsOf(sources).map((r) => ({ key: r.dims[0], label: r.dims[0], count: r.vals[0] }))} total={sessions || undefined} color="#0d6570" />
           </div>
         </ChartCard>
         <ChartCard title="Dönüşüm olayları" sub="Sitede ölçülen işlemler">
-          <div className="max-h-[360px] overflow-y-auto overscroll-contain pr-1">
+          <div className="max-h-[360px] overflow-y-auto pr-1">
           <BarList items={rowsOf(events).map((r) => ({ key: r.dims[0], label: EVENT_TR[r.dims[0]] ?? r.dims[0], count: r.vals[0] }))} color="#f4a100" />
           </div>
         </ChartCard>
         <ChartCard title="En çok bakılan sayfalar" sub="Sayfa görüntüleme">
-          <div className="max-h-[360px] overflow-y-auto overscroll-contain pr-1">
+          <div className="max-h-[360px] overflow-y-auto pr-1">
           <BarList items={rowsOf(pages).map((r) => ({ key: r.dims[0], label: pageLabelText(r.dims[0]), count: r.vals[0] }))} />
           </div>
         </ChartCard>
         <ChartCard title="Ülkeler" sub="Ziyaretçi">
-          <div className="max-h-[360px] overflow-y-auto overscroll-contain pr-1">
+          <div className="max-h-[360px] overflow-y-auto pr-1">
           <BarList
             items={rowsOf(countries).map((r) => {
               let label = r.dims[0];

@@ -146,7 +146,7 @@ export default async function TodayPage() {
             <span className="text-xs text-slate-500">En eski önce</span>
           </div>
           {items.length ? (
-            <div className="xl:h-0 xl:min-h-[320px] xl:flex-1 xl:overflow-y-auto xl:overscroll-contain xl:pr-1">
+            <div className="xl:h-0 xl:min-h-[320px] xl:flex-1 xl:overflow-y-auto xl:pr-1">
               <ul className="space-y-3">
                 {items.slice(0, 40).map((it, i) => (
                   <AgendaRow key={`${it.kind}-${it.lead.id}`} it={it} pageId={pageId} className={i >= 6 ? "hidden xl:block" : ""} />
