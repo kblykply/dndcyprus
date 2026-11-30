@@ -6,7 +6,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AlarmClock, ArrowDownRight, ArrowUpRight, BadgeCheck, CheckCircle2, Clock3, PhoneCall, UserCheck, Users } from "lucide-react";
-import { durationLabel, noContact, replyStats, threadsByLead, waitingSince } from "@/lib/meta-msg-view";
+import { durationLabel, isNoNumberLead, replyStats, threadsByLead, waitingSince } from "@/lib/meta-msg-view";
 import { prisma } from "@/lib/prisma";
 import { ga4Configured } from "@/lib/ga4";
 import { clarityConfigured } from "@/lib/clarity";
@@ -80,7 +80,8 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
       byStatus: Object.fromEntries(LEAD_STATUSES.map((st) => [st.key, cur.filter((l) => l.project === g.key && statusInfo(l.status).key === st.key).length])),
     }));
   const noProject = cur.filter((l) => !l.project).length;
-  const statusCounts = LEAD_STATUSES.map((s) => ({ key: s.key, label: s.label, count: curAll.filter((l) => statusInfo(l.status).key === s.key).length }));
+  // huni yalnız alıcı talepleri: "Satış dışı" satırı tüm kayıtlardan sayılıp alıcı toplamına bölününce yüzdeler %100'ü aşıyordu (30.11)
+  const statusCounts = LEAD_STATUSES.filter((s) => s.key !== "satis_disi").map((s) => ({ key: s.key, label: s.label, count: cur.filter((l) => statusInfo(l.status).key === s.key).length }));
   const lastWeb = all.find((l) => l.form && l.form !== "panel" && l.form !== "meta-lead" && l.form !== "meta-mesaj");
   const metaOn = metaLeadsConfigured();
   const [metaState, msgState] = metaOn ? await Promise.all([loadMetaSyncState(), loadLiveMsgState()]) : [null, null];
@@ -97,7 +98,7 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
   const due = dueFollowUps(all, now);
   const threads = threadsByLead(msgState);
   const msgWaiting = all.filter((l) => waitingSince(threads.get(l.id), l, now.getTime()) !== null).length;
-  const msgNoNumber = all.filter((l) => noContact(l) && isSalesLead(l) && statusInfo(l.status).key !== "olumsuz").length;
+  const msgNoNumber = all.filter(isNoNumberLead).length;
   const rs = replyStats(msgState, b.from ? b.from.getTime() : null, now.getTime());
   const msgReady = !!msgState?.convs && Object.keys(msgState.convs).length > 0;
   const periodLabel = { "30g": "son 30 gün", "90g": "son 90 gün", "12a": "son 12 ay", tumu: "tüm zamanlar" }[period];
@@ -216,7 +217,7 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
             hrefOf={(k) => `/admin/leads?proje=${encodeURIComponent(k)}`}
           />
         </ChartCard>
-        <ChartCard title="Satış hunisi" sub="Dönemde gelen taleplerin şu anki durumu">
+        <ChartCard title="Satış hunisi" sub="Dönemde gelen alıcı taleplerinin şu anki durumu (satış dışı hariç)">
           <BarList items={statusCounts} total={cur.length || undefined} colorOf={(k) => STATUS_HEX[k]} />
         </ChartCard>
         <ChartCard

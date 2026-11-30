@@ -3,7 +3,7 @@
 // satış hunisi, haftanın arama takvimi ve sorumlulara göre iş yükü. Saf yardımcılar (testli); sabah özeti e-postası da kullanır.
 import { isSalesLead, statusInfo } from "./lead-status";
 import { cyprusDayKey, dueFollowUps, followUpLabel } from "./lead-followup";
-import { durationLabel, noContact, waitingSince, type Thread } from "./meta-msg-view";
+import { durationLabel, isNoNumberLead, noContact, waitingSince, type Thread } from "./meta-msg-view";
 
 const DAY = 86_400_000;
 const TZ = "Asia/Famagusta";
@@ -142,4 +142,4 @@ export function teamLoad(leads: BoardLead[], now: Date) {
 }
 
 /** Mesajla gelip numara bırakmayan alıcı talepleri */
-export const noNumberLeads = (leads: BoardLead[]) => leads.filter((l) => noContact(l) && isSalesLead(l) && statusInfo(l.status).key !== "olumsuz");
+export const noNumberLeads = (leads: BoardLead[]) => leads.filter(isNoNumberLead);

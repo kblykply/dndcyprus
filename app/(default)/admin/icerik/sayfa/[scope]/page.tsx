@@ -197,7 +197,11 @@ export default async function ScopeEditor({ params, searchParams }: { params: Pr
               const rel = f.path.slice(section.length + 1);
               const depth = (e.path.match(/\.\d+(\.|$)/g) || []).length;
               return (
-                <div key={f.path} className={`px-5 py-4 ${f.overridden ? (f.auto && locale !== "tr" ? "bg-teal-50/40" : "bg-amber-50/40") : ""}`} style={depth ? { paddingLeft: 20 + Math.min(depth, 3) * 18 } : undefined}>
+                <div
+                  // değer anahtarda: liste taşıma/silme ya da "Orijinale dön" sonrası alan yeniden kurulur (Next 16 aynı sayfada
+                  // yalnız sorgu değişince bileşenleri yeniden kurmaz; görsel alanı eski görseli tutup bir sonraki kayıtta geri yazıyordu)
+                  key={`${f.path}\u0000${f.value}`}
+                  className={`px-5 py-4 ${f.overridden ? (f.auto && locale !== "tr" ? "bg-teal-50/40" : "bg-amber-50/40") : ""}`} style={depth ? { paddingLeft: 20 + Math.min(depth, 3) * 18 } : undefined}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label htmlFor={id} className="text-[13px] font-medium text-slate-700">
                       {fieldLabel(rel, section)}

@@ -6,7 +6,7 @@ import { blobUploadConfigured } from "@/lib/content/blob";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { authorFromCookies, requireAdmin } from "@/lib/admin-auth";
+import { contentEditor } from "@/lib/admin-auth";
 import { CONTENT_LOCALES, applyOverrides, fieldLabel, getAt, listOperation, listSources, postHtml, youtubeIdOf, type ContentLocale, type ListOp } from "@/lib/content/core";
 import { AUTO_TRANSLATOR, translateFromTurkish, translationConfigured } from "@/lib/content/translate";
 import { enqueueTranslation, processTranslationQueue, translateItemData, translateSectionFields, type Changed } from "@/lib/content/translate-jobs";
@@ -60,12 +60,12 @@ async function propagateImage(scope: ScopeKey, locale: ContentLocale, section: s
 type SectionCtx = { scope: ScopeKey; locale: ContentLocale; section: string; author: string };
 
 async function sectionCtx(formData: FormData): Promise<SectionCtx> {
-  const store = await requireAdmin("/admin/icerik");
+  const { author } = await contentEditor();
   const scope = String(formData.get("scope"));
   const locale = formData.get("locale");
   const section = String(formData.get("section"));
   if (!isScopeKey(scope) || !isLocale(locale) || !SCOPES[scope].sections.some(([k]) => k === section)) redirect("/admin/icerik");
-  return { scope, locale, section, author: authorFromCookies(store) };
+  return { scope, locale, section, author };
 }
 
 const editorUrl = (c: SectionCtx, extra: Record<string, string>) =>
@@ -289,10 +289,9 @@ function failed(error: string, fd: FormData): ItemFormState {
 }
 
 export async function saveItem(_prev: ItemFormState, formData: FormData): Promise<ItemFormState> {
-  const store = await requireAdmin("/admin/icerik");
+  const { author } = await contentEditor();
   const collection = String(formData.get("collection"));
   if (!isCollectionKey(collection)) return failed("Liste bulunamadı.", formData);
-  const author = authorFromCookies(store);
   const { data, error } = await itemFromForm(collection, formData);
   if (error) return failed(error, formData);
   await ensureSeeded(collection, author);
@@ -327,11 +326,10 @@ export async function saveItem(_prev: ItemFormState, formData: FormData): Promis
 }
 
 async function itemAction(formData: FormData, op: "delete" | "toggle" | "up" | "down") {
-  const store = await requireAdmin("/admin/icerik");
+  const { author } = await contentEditor();
   const collection = String(formData.get("collection"));
   const key = String(formData.get("key"));
   if (!isCollectionKey(collection)) redirect("/admin/icerik");
-  const author = authorFromCookies(store);
   await ensureSeeded(collection, author);
   const rows = await prisma.contentItem.findMany({ where: { collection }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] });
   const idx = rows.findIndex((r) => r.key === key);
@@ -377,7 +375,7 @@ const MAX_IMAGE = 8 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"]);
 
 export async function uploadImage(formData: FormData): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
-  await requireAdmin("/admin/icerik");
+  await contentEditor();
   if (!blobUploadConfigured()) return { ok: false, error: "Görsel deposu bağlı değil (Vercel Blob)." };
   const file = formData.get("file");
   if (!(file instanceof File) || !file.size) return { ok: false, error: "Dosya seçilmedi." };
@@ -395,7 +393,7 @@ export async function uploadImage(formData: FormData): Promise<{ ok: true; url: 
 export type TryState = { tr?: string; out?: Record<string, string>; error?: string } | undefined;
 
 export async function tryTranslation(_prev: TryState, formData: FormData): Promise<TryState> {
-  await requireAdmin("/admin/icerik");
+  await contentEditor();
   const tr = str(formData, "tr", 3000);
   if (!tr) return { error: "Türkçe bir metin yazın." };
   if (!translationConfigured()) return { tr, error: "Otomatik çeviri kapalı: GEMINI_API_KEY tanımlı değil." };
@@ -406,7 +404,7 @@ export async function tryTranslation(_prev: TryState, formData: FormData): Promi
 
 /** Bekleyen çevirileri hemen dener (normalde 10 dakikada bir kendiliğinden) */
 export async function runTranslationQueue(): Promise<{ message?: string; error?: string; at: number }> {
-  await requireAdmin("/admin/icerik");
+  await contentEditor();
   if (!translationConfigured()) return { error: "Otomatik çeviri kapalı (anahtar yok).", at: Date.now() };
   const r = await processTranslationQueue(45_000);
   revalidatePath("/admin/icerik");

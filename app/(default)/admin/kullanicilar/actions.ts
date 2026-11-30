@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/admin-auth";
-import { INVITE_FLASH, cleanUsername, hashPassword, loadPanelUsers, newInvite, passwordProblem, savePanelUsers, type PanelUser } from "@/lib/panel-users";
+import { INVITE_FLASH, cleanUsername, hashPassword, newInvite, passwordProblem, updatePanelUsers, type PanelUser } from "@/lib/panel-users";
 import { sendInviteEmail } from "@/lib/invite-email";
 import { SITE_URL } from "@/lib/seo";
 
@@ -26,6 +26,9 @@ async function flashInvite(u: { user: string; name: string; email?: string }, to
 const back = (q: Record<string, string>) => redirect(`/admin/kullanicilar?${new URLSearchParams(q)}`);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// Liste değişiklikleri updatePanelUsers ile kilit altında yapılır (aynı anda giriş ya da ikinci bir işlem değişikliği ezmesin);
+// kilit içinde yönlendirme yapılmaz, sonuç dışarıda bildirilir.
+
 export async function createUser(formData: FormData) {
   await requireRole("admin", "/admin/kullanicilar");
   const user = cleanUsername(formData.get("user"));
@@ -36,8 +39,6 @@ export async function createUser(formData: FormData) {
   if (!name) back({ hata: "Ad gerekli (notlarda bu ad görünür)." });
   if (email && !EMAIL_RE.test(email)) back({ hata: "E-posta adresi geçersiz." });
   if (user === (process.env.ADMIN_USER || "").toLowerCase()) back({ hata: "Bu kullanıcı adı ana yöneticinin adı." });
-  const users = await loadPanelUsers();
-  if (users.some((u) => u.user === user)) back({ hata: "Bu kullanıcı adı zaten var." });
   // kişi şifresini davet bağlantısıyla kendisi belirler (yönetici şifre girmez)
   const inv = newInvite();
   const row: PanelUser = {
@@ -50,7 +51,12 @@ export async function createUser(formData: FormData) {
     invite: inv.invite,
     createdAt: new Date().toISOString(),
   };
-  await savePanelUsers([...users, row]);
+  const added = await updatePanelUsers((users) => {
+    if (users.some((u) => u.user === row.user)) return false;
+    users.push(row);
+    return true;
+  });
+  if (!added) back({ hata: "Bu kullanıcı adı zaten var." });
   const mailed = await flashInvite(row, inv.token);
   revalidatePath("/admin/kullanicilar");
   back({
@@ -66,48 +72,59 @@ export async function resetPassword(formData: FormData) {
   const pw = String(formData.get("password") || "");
   const problem = passwordProblem(pw);
   if (problem) back({ hata: problem });
-  const users = await loadPanelUsers();
-  const found = users.find((u) => u.user === user);
-  if (!found) back({ hata: "Kullanıcı bulunamadı." });
-  found!.hash = await hashPassword(pw);
-  await savePanelUsers(users);
+  const hash = await hashPassword(pw);
+  const name = await updatePanelUsers((users) => {
+    const found = users.find((u) => u.user === user);
+    if (!found) return null;
+    found.hash = hash;
+    return found.name;
+  });
+  if (!name) back({ hata: "Kullanıcı bulunamadı." });
   revalidatePath("/admin/kullanicilar");
-  back({ tamam: `${found!.name} için yeni şifre kaydedildi.` });
+  back({ tamam: `${name} için yeni şifre kaydedildi.` });
 }
 
 export async function updateUser(formData: FormData) {
   await requireRole("admin", "/admin/kullanicilar");
   const user = cleanUsername(formData.get("user"));
   const op = String(formData.get("op") || "");
-  const users = await loadPanelUsers();
-  const found = users.find((u) => u.user === user);
-  if (!found) back({ hata: "Kullanıcı bulunamadı." });
-  if (op === "sil") {
-    await savePanelUsers(users.filter((u) => u.user !== user));
-    revalidatePath("/admin/kullanicilar");
-    back({ tamam: `${found!.name} silindi.` });
-  }
-  if (op === "kapat" || op === "ac") found!.active = op === "ac";
-  if (op === "eposta") {
-    const email = String(formData.get("email") || "").trim().toLowerCase().slice(0, 254);
-    if (email && !EMAIL_RE.test(email)) back({ hata: "E-posta adresi geçersiz." });
-    found!.email = email || undefined;
-  }
-  await savePanelUsers(users);
+  const email = String(formData.get("email") || "").trim().toLowerCase().slice(0, 254);
+  if (op === "eposta" && email && !EMAIL_RE.test(email)) back({ hata: "E-posta adresi geçersiz." });
+  const name = await updatePanelUsers((users) => {
+    const i = users.findIndex((u) => u.user === user);
+    if (i < 0) return null;
+    const found = users[i];
+    if (op === "sil") users.splice(i, 1);
+    if (op === "kapat" || op === "ac") found.active = op === "ac";
+    if (op === "eposta") found.email = email || undefined;
+    return found.name;
+  });
+  if (!name) back({ hata: "Kullanıcı bulunamadı." });
   revalidatePath("/admin/kullanicilar");
-  back({ tamam: op === "kapat" ? `${found!.name} girişi kapatıldı (açık oturumu da hemen kapandı).` : op === "ac" ? `${found!.name} girişi açıldı.` : "Kaydedildi." });
+  back({
+    tamam:
+      op === "sil"
+        ? `${name} silindi.`
+        : op === "kapat"
+          ? `${name} girişi kapatıldı (açık oturumu da hemen kapandı).`
+          : op === "ac"
+            ? `${name} girişi açıldı.`
+            : "Kaydedildi.",
+  });
 }
 
 /** Davet / şifre yenileme bağlantısı (önceki bağlantı geçersiz olur; mevcut şifre bağlantı kullanılana kadar çalışır) */
 export async function inviteUser(formData: FormData) {
   await requireRole("admin", "/admin/kullanicilar");
   const user = cleanUsername(formData.get("user"));
-  const users = await loadPanelUsers();
-  const found = users.find((u) => u.user === user);
-  if (!found) back({ hata: "Kullanıcı bulunamadı." });
   const inv = newInvite();
-  found!.invite = inv.invite;
-  await savePanelUsers(users);
+  const found = await updatePanelUsers((users) => {
+    const u = users.find((x) => x.user === user);
+    if (!u) return null;
+    u.invite = inv.invite;
+    return { ...u };
+  });
+  if (!found) back({ hata: "Kullanıcı bulunamadı." });
   const mailed = await flashInvite(found!, inv.token, !!found!.hash);
   revalidatePath("/admin/kullanicilar");
   back({ tamam: mailed ? `${found!.name} için bağlantı ${found!.email} adresine gönderildi.` : `${found!.name} için yeni bağlantı hazır.` });

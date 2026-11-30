@@ -39,7 +39,8 @@ export async function POST(req: NextRequest) {
     res.cookies.set(ADMIN_SESSION_COOKIE, session, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
-      sameSite: "strict",
+      // lax: e-postadaki (Gmail vb.) panel bağlantısına tıklayınca oturum gelir; başka siteden POST'ta yine gönderilmez
+      sameSite: "lax",
       path: "/",
       maxAge: ADMIN_SESSION_MAX_AGE,
     });

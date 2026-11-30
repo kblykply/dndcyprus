@@ -42,10 +42,12 @@ export type Bucket = { key: string; label: string; title: string; count: number 
 
 /** Seçilen dönemin başlangıcı, önceki eş dönemin aralığı ve grafik kovaları */
 export function periodBuckets(period: OverviewPeriod, now: Date, leads: { createdAt: Date }[]) {
-  const DAY = 86_400_000;
   if (period === "30g" || period === "90g") {
     const n = period === "30g" ? 30 : 90;
-    const days: Date[] = Array.from({ length: n }, (_, i) => new Date(now.getTime() - (n - 1 - i) * DAY));
+    // takvim günleri Kıbrıs tarihinden sayılır (öğlen 12:00 UTC = aynı gün Kıbrıs'ta): "now − k·24 saat" yaz/kış saati geçişinde
+    // 23:00–00:59 arasında bir günü iki kez gösterip pencerenin ilk gününü düşürüyordu (30.11)
+    const [ty, tm, td] = dayKey(now).split("-").map(Number);
+    const days: Date[] = Array.from({ length: n }, (_, i) => new Date(Date.UTC(ty, tm - 1, td - (n - 1 - i), 12)));
     const from = startOfCyprusDay(days[0]);
     const span = now.getTime() - from.getTime();
     return {

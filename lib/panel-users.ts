@@ -72,16 +72,40 @@ export async function savePanelUsers(users: PanelUser[]) {
   });
 }
 
-/** Giriş: etkin kullanıcı ve doğru şifre → oturum bilgisi (son giriş zamanı yazılır) */
+/**
+ * Listeyi satır kilidiyle oku-değiştir-yaz: aynı anda iki yazma (ör. kişi giriş yaparken yönetici "Girişi kapat"a basması) birbirinin
+ * değişikliğini ezmesin (30.11: giriş bütün listeyi yeniden yazdığı için kapatılan kişi yeniden açık kalabiliyordu). `fn` listeyi
+ * yerinde değiştirir; dönen değer aynen döner. İçinde yönlendirme (redirect) yapılmaz: hata fırlarsa değişiklik geri alınır.
+ */
+export async function updatePanelUsers<R>(fn: (users: PanelUser[]) => R | Promise<R>): Promise<R> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`INSERT INTO "SyncState" ("key", "data", "updatedAt") VALUES (${PANEL_USERS_KEY}, '{"users":[]}'::jsonb, NOW()) ON CONFLICT ("key") DO NOTHING`;
+      const rows = await tx.$queryRaw<{ data: unknown }[]>`SELECT "data" FROM "SyncState" WHERE "key" = ${PANEL_USERS_KEY} FOR UPDATE`;
+      const list = (rows[0]?.data as { users?: PanelUser[] } | null)?.users;
+      const users = Array.isArray(list) ? list : [];
+      const result = await fn(users);
+      await tx.syncState.update({ where: { key: PANEL_USERS_KEY }, data: { data: { users } as object } });
+      return result;
+    },
+    { timeout: 15_000 }
+  );
+}
+
+/** Giriş: etkin kullanıcı ve doğru şifre → oturum bilgisi (son giriş zamanı kilitli yazılır; bu arada kapatıldıysa giriş olmaz) */
 export async function authenticatePanelUser(username: string, password: string) {
   const u = cleanUsername(username);
   if (!u || !password) return null;
-  const users = await loadPanelUsers();
-  const found = users.find((x) => x.user === u && x.active);
+  const found = (await loadPanelUsers()).find((x) => x.user === u && x.active);
   if (!found || !(await checkPassword(password, found.hash))) return null;
-  found.lastLoginAt = new Date().toISOString();
-  await savePanelUsers(users).catch(() => null);
-  return { user: found.user, name: found.name || found.user, role: found.role };
+  const hash = found.hash;
+  return updatePanelUsers((users) => {
+    const now = users.find((x) => x.user === u);
+    // şifre denetimi sürerken silinmiş, kapatılmış ya da şifresi değişmişse oturum açılmaz
+    if (!now || !now.active || now.hash !== hash) return null;
+    now.lastLoginAt = new Date().toISOString();
+    return { user: now.user, name: now.name || now.user, role: now.role };
+  });
 }
 
 /**
@@ -131,9 +155,16 @@ export async function setPasswordByInvite(username: string, token: string, pw: s
   const problem = passwordProblem(pw);
   if (problem) return { ok: false, error: problem };
   if (pw !== pw2) return { ok: false, error: "Şifreler aynı değil." };
-  found.hash = await hashPassword(pw);
-  delete found.invite;
-  await savePanelUsers(users);
+  const hash = await hashPassword(pw);
+  // tek kullanımlık: bağlantı kilit altında yeniden denetlenir (aynı bağlantı iki kez kullanılamaz, bu arada kapatılan kişi şifre koyamaz)
+  const ok = await updatePanelUsers((list) => {
+    const now = list.find((x) => x.user === u && x.active);
+    if (!now || !inviteValid(now, token)) return false;
+    now.hash = hash;
+    delete now.invite;
+    return true;
+  });
+  if (!ok) return { ok: false, error: "Bağlantı geçersiz ya da süresi dolmuş. Yöneticiden yeni bağlantı isteyin." };
   return { ok: true, user: found.user };
 }
 

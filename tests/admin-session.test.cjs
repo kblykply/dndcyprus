@@ -111,7 +111,8 @@ test("valid login issues a signed production cookie with the required security f
   assert.equal(await session().verifyAdminSession(cookie.value), true);
   assert.equal(cookie.httpOnly, true);
   assert.equal(cookie.secure, true);
-  assert.equal(cookie.sameSite, "strict");
+  // lax: e-postadaki panel bağlantısı oturumla açılır; başka siteden POST'ta çerez yine gitmez
+  assert.equal(cookie.sameSite, "lax");
   assert.equal(cookie.path, "/");
   assert.equal(cookie.maxAge, 8 * 60 * 60);
 });
@@ -142,7 +143,7 @@ test("wrong or absent configured credentials issue no session and keep the retry
   }
 });
 
-test("middleware blocks missing, forged, expired and tampered cookies and clears them", async () => {
+test("middleware blocks missing, forged, expired and tampered cookies; clears only a cookie that was sent", async () => {
   const { middleware } = loadTypeScript("middleware.ts", { env: ENV, globals });
   for (const token of [undefined, "1", signedToken(NOW - 1), `${NOW + 60_000}.${"0".repeat(64)}`]) {
     const request = new NextRequest("https://local.test/admin/leads", {
@@ -153,8 +154,13 @@ test("middleware blocks missing, forged, expired and tampered cookies and clears
     const target = new URL(response.headers.get("location"));
     assert.equal(target.pathname, "/admin/login");
     assert.equal(target.searchParams.get("next"), "/admin/leads");
-    assert.equal(response.cookies.get("admin_session").value, "");
+    // çerez hiç gelmediyse (başka siteden tıklanan bağlantı) tarayıcıdaki oturuma dokunulmaz
+    if (token) assert.equal(response.cookies.get("admin_session").value, "");
+    else assert.equal(response.cookies.get("admin_session"), undefined);
   }
+  // e-postadaki "Panelde aç" bağlantısı: girişten sonra aynı talebe dönülür
+  const deep = await middleware(new NextRequest("https://local.test/admin/leads?id=12&durum=yeni"));
+  assert.equal(new URL(deep.headers.get("location")).searchParams.get("next"), "/admin/leads?id=12&durum=yeni");
 });
 
 test("middleware accepts signed sessions and skips the login form for authenticated admins", async () => {

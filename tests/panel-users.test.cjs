@@ -61,6 +61,13 @@ function fakeUsersPrisma() {
         findUnique: async () => (data ? { key: "panel-users", data } : null),
         upsert: async ({ create }) => { data = J(create.data); return {}; },
       },
+      // updatePanelUsers: satır kilidiyle oku-değiştir-yaz (kopya üzerinde değişir, update ile yazılır)
+      $transaction: async (fn) =>
+        fn({
+          $executeRaw: async () => { if (!data) data = { users: [] }; return 1; },
+          $queryRaw: async () => (data ? [{ data: J(data) }] : []),
+          syncState: { update: async ({ data: d }) => { data = J(d.data); return {}; } },
+        }),
     },
   };
 }

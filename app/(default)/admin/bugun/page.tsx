@@ -8,7 +8,7 @@ import { ArrowRight, CalendarDays, MessageCircle, Phone, PhoneOff, Sparkles } fr
 import { prisma } from "@/lib/prisma";
 import { ADMIN_SESSION_COOKIE, readAdminSession, verifyAdminSession } from "@/lib/admin-session";
 import { cyprusMonthStart, isSalesLead, statusInfo, telHref, waNumber } from "@/lib/lead-status";
-import { followUpLabel } from "@/lib/lead-followup";
+import { dueFollowUps, followUpLabel } from "@/lib/lead-followup";
 import { loadLiveMsgState } from "@/lib/meta-messages";
 import { durationLabel, inboxUrl, replyStats, threadsByLead } from "@/lib/meta-msg-view";
 import { agenda, funnel, greeting, noNumberLeads, teamLoad, upcoming, weekStrip, type AgendaItem, type BoardLead } from "@/lib/today-board";
@@ -92,6 +92,8 @@ export default async function TodayPage() {
 
   const { items, counts } = agenda(leads, threads, now);
   const total = counts.cevap + counts.arama + counts.yeni;
+  // düğme Satış Talepleri'ndeki "Bugün aranacaklar" listesine gider: o liste cevap bekleyenleri de içerir, sayı da aynı olsun
+  const dueTotal = dueFollowUps(leads, now).length;
   const sales = leads.filter(isSalesLead);
   const weekFrom = now.getTime() - 7 * DAY;
   const thisWeek = sales.filter((l) => l.createdAt.getTime() >= weekFrom).length;
@@ -159,7 +161,7 @@ export default async function TodayPage() {
           {items.length > 6 ? (
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               {counts.cevap ? <Link href="/admin/leads?mesaj=cevap" className={pillSoft}>Cevap bekleyenler ({counts.cevap})</Link> : null}
-              {counts.arama ? <Link href="/admin/leads?takip=1" className={pillSoft}>Bugün aranacaklar ({counts.arama})</Link> : null}
+              {dueTotal ? <Link href="/admin/leads?takip=1" className={pillSoft}>Bugün aranacaklar ({dueTotal})</Link> : null}
               {counts.yeni ? <Link href="/admin/leads?durum=yeni" className={pillSoft}>Yeni talepler</Link> : null}
             </div>
           ) : null}

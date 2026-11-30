@@ -2,6 +2,7 @@
 // Panelde mesaj talepleri (27.11.2026): cevap bekleyen müşteriler, ilk cevap süresi, numara vermeyenler ve Business Suite
 // bağlantısı. Kaynak: mesaj senkronunun sohbet hafızası (SyncState "meta-mesaj"). Saf yardımcılar (testli).
 import type { ConvMemo, MetaMsgState } from "./meta-messages";
+import { statusInfo } from "./lead-status";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -62,6 +63,12 @@ export function durationLabel(ms: number) {
 
 /** Mesajla gelip numara da e-posta da bırakmayan talep */
 export const noContact = (l: LeadLite) => l.form === "meta-mesaj" && !l.phone && !(l.email || "").trim();
+
+/**
+ * "Numara vermedi": mesajla gelip telefon/e-posta bırakmayan, satış dışı ya da olumsuz olmayan talep. Bugün, Genel Bakış, sabah
+ * özeti ve Satış Talepleri listesi aynı tanımı kullanır (30.11: liste olumsuzları da sayıyordu, "5 → Listeyi aç" 7 gösteriyordu).
+ */
+export const isNoNumberLead = (l: LeadLite) => noContact(l) && !["satis_disi", "olumsuz"].includes(statusInfo(l.status).key);
 
 /**
  * Business Suite: Meta sohbet bağlantısı verdiyse doğrudan o sohbet; yoksa doğru gelen kutusu sekmesi (Messenger =

@@ -57,9 +57,12 @@ export async function middleware(req: NextRequest) {
       const loginUrl = req.nextUrl.clone();
       loginUrl.pathname = "/admin/login";
       loginUrl.search = "";
-      loginUrl.searchParams.set("next", pathname);
+      // sorgu da korunur: e-postadaki "Panelde aç" (?id=…) ya da filtreli bağlantı girişten sonra aynı yere döner
+      loginUrl.searchParams.set("next", `${pathname}${req.nextUrl.search}`);
       const res = NextResponse.redirect(loginUrl);
-      res.cookies.delete(ADMIN_SESSION_COOKIE);
+      // yalnız gelen çerez geçersizse silinir: çerez hiç gelmediyse (ör. başka siteden tıklanan bağlantı) tarayıcıdaki geçerli
+      // oturuma dokunulmaz (30.11: eskiden her durumda silinip kişi oturumdan atılıyordu)
+      if (req.cookies.get(ADMIN_SESSION_COOKIE)?.value) res.cookies.delete(ADMIN_SESSION_COOKIE);
       return res;
     }
 

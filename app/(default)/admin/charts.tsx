@@ -293,7 +293,8 @@ export function BarList({
   colorOf?: (key: string, i: number) => string;
 }) {
   if (!items.length) return <Empty />;
-  const max = Math.max(...items.map((i) => i.count));
+  // en az 1: dönemde hiç kayıt yokken 0/0 = NaN genişlik bütün çubukları dolu çiziyordu (30.11)
+  const max = Math.max(1, ...items.map((i) => i.count));
   return (
     <ul className="space-y-3">
       {items.map((it, i) => (

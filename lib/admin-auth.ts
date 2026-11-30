@@ -51,3 +51,14 @@ export async function requireRole(role: "admin", next = "/admin") {
   if (!s || s.role !== role) redirect("/admin/bugun");
   return { store, session: s };
 }
+
+/**
+ * İçerik (site yazıları/görselleri) eylemleri: yalnız yönetici rolü. Middleware rol denetimi noktalı yolları (ör. /x.y) atladığı
+ * için eylemin kendisi de denetler (30.11). Panelden açılan yönetici kendi adıyla yazar; ortamdaki yönetici "yazan" çerezindeki
+ * adla (yoksa ADMIN_USER) — eskiden herkes çerezdeki ada yazılıyordu.
+ */
+export async function contentEditor() {
+  const { store, session } = await requireRole("admin", "/admin/icerik");
+  const author = session.user !== (process.env.ADMIN_USER || "Yönetici").slice(0, 60) ? session.name.slice(0, 60) : authorFromCookies(store);
+  return { store, session, author };
+}

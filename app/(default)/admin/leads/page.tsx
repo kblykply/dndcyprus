@@ -33,7 +33,8 @@ import { metaLeadsConfigured } from "@/lib/meta-leads";
 import { AutoSubmitSelect, ScrollToHash, SelectAll, SelectedCount } from "./LeadControls";
 import { pageLabelText } from "@/lib/page-label";
 import { loadMetaMsgState } from "@/lib/meta-messages";
-import { MSG_RESPONDER, WAIT_ALERT_MS, answeredAt, durationLabel, inboxUrl, noContact, threadsByLead, waitingSince, type Thread } from "@/lib/meta-msg-view";
+import { MSG_RESPONDER, WAIT_ALERT_MS, answeredAt, durationLabel, inboxUrl, isNoNumberLead, noContact, threadsByLead, waitingSince, type Thread } from "@/lib/meta-msg-view";
+import { quickFilter } from "@/lib/lead-view";
 
 export const dynamic = "force-dynamic";
 
@@ -322,28 +323,24 @@ function TouchList({ title, touch }: { title: string; touch: Touch | null }) {
   );
 }
 
-export default async function AdminLeadsPage(props: { searchParams?: Promise<SP> } = {}) {
+export default async function AdminLeadsPage(props: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   const store = await cookies();
   if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/leads");
 
-  const sp: SP = (await props.searchParams) ?? {};
+  // aynı parametre adreste iki kez geçerse (ör. eski yer imi) Next dizi verir; filtre sessizce kapanmasın diye ilk değer alınır
+  const sp: SP = Object.fromEntries(Object.entries((await props.searchParams) ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
   const f: LeadFilters = { durum: sp.durum, q: sp.q, proje: sp.proje, kaynak: sp.kaynak, donem: sp.donem };
   const now = new Date();
   const [{ rows, legacy }, msgState] = await Promise.all([loadRows(), loadMetaMsgState()]);
   const threads = threadsByLead(msgState);
   const waitOf = (r: Row) => waitingSince(threads.get(r.id), r, now.getTime());
   const waitingIds = new Set(rows.filter((r) => waitOf(r) !== null).map((r) => r.id));
-  const noNumberIds = new Set(rows.filter((r) => noContact(r) && statusInfo(r.status).key !== "satis_disi").map((r) => r.id));
+  const noNumberIds = new Set(rows.filter(isNoNumberLead).map((r) => r.id));
 
   const summary = leadSummary(rows, now);
   const due = new Set(dueFollowUps(rows, now).map((r) => r.id));
-  const base = filterLeads(rows, f, now, false) // durum hariç: sekme sayıları
-    .filter((r) => sp.takip !== "1" || due.has(r.id))
-    .filter((r) => !sp.sorumlu || (sp.sorumlu === "-" ? !r.assignee : r.assignee === sp.sorumlu))
-    .filter((r) => sp.mesaj !== "cevap" || waitingIds.has(r.id))
-    .filter((r) => sp.mesaj !== "numarasiz" || noNumberIds.has(r.id));
-  // cevap bekleyenler: en uzun bekleyen en üstte
-  if (sp.mesaj === "cevap") base.sort((a, b) => (waitOf(a) ?? 0) - (waitOf(b) ?? 0));
+  // durum hariç (sekme sayıları için); hızlı filtreler Excel indirmesiyle ortak
+  const base = quickFilter(filterLeads(rows, f, now, false), sp, msgState, now);
   const assignees = [...new Set(rows.map((r) => r.assignee).filter((a): a is string => !!a))].sort((a, b) => a.localeCompare(b, "tr"));
   const counts = statusCounts(base);
   const filtered = f.durum && f.durum !== "tumu" ? base.filter((r) => statusInfo(r.status).key === f.durum) : base;
@@ -356,9 +353,12 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
   );
 
   const idParam = Number(sp.id);
-  const explicit = Number.isSafeInteger(idParam) && idParam > 0;
-  const selectedId = explicit ? idParam : pageRows[0]?.id;
-  const detail = selectedId ? await loadDetail(selectedId, legacy) : null;
+  const wanted = Number.isSafeInteger(idParam) && idParam > 0;
+  const wantedDetail = wanted ? await loadDetail(idParam, legacy) : null;
+  // adresteki talep yoksa (silinmiş / yanlış bağlantı): telefonda boş sayfa yerine liste görünür, ilk talep açılır, uyarı çıkar
+  const missing = wanted && !wantedDetail;
+  const explicit = wanted && !missing;
+  const detail = wantedDetail ?? (pageRows[0] ? await loadDetail(pageRows[0].id, legacy) : null);
   const fu =
     detail && "followUpAt" in detail
       ? { assignee: (detail as { assignee?: string | null }).assignee ?? null, followUpAt: (detail as { followUpAt?: Date | null }).followUpAt ?? null }
@@ -391,6 +391,11 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
     <div className="mx-auto max-w-[1600px]">
       {/* Telefonda/tablette bir talep açıkken üst bölüm gizlenir; doğrudan ayrıntı görünür */}
       <div className={explicit ? "hidden xl:block" : ""}>
+      {missing ? (
+        <p role="status" className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Açmak istediğiniz talep bulunamadı; silinmiş olabilir.
+        </p>
+      ) : null}
       {/* Başlık */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -494,8 +499,6 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
         className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center"
       >
         {f.durum && f.durum !== "tumu" ? <input type="hidden" name="durum" value={f.durum} /> : null}
-        {sp.mesaj ? <input type="hidden" name="mesaj" value={sp.mesaj} /> : null}
-        {sp.takip ? <input type="hidden" name="takip" value={sp.takip} /> : null}
         <label className="col-span-2 flex h-10 min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/20 sm:w-80">
           <button type="submit" aria-label="Ara" className="-m-1 shrink-0 rounded-full p-1 text-slate-400 hover:text-teal-700">
             <Search className="h-[15px] w-[15px]" strokeWidth={1.7} aria-hidden />
@@ -774,6 +777,7 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
 
             {!legacy ? (
               <StatusForm
+                key={detail.id}
                 leadId={detail.id}
                 status={statusInfo(detail.status).key}
                 options={LEAD_STATUSES.map((s) => ({ key: s.key, label: s.label }))}
@@ -820,10 +824,11 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
                 now={now}
               />
             ) : null}
-            {waNumber(detail.phone) ? <WaQuick number={waNumber(detail.phone)} name={detail.name} project={detail.project} lang={guessWaLang(detail.phone)} /> : null}
+            {waNumber(detail.phone) ? <WaQuick key={detail.id} number={waNumber(detail.phone)} name={detail.name} project={detail.project} lang={guessWaLang(detail.phone)} /> : null}
 
             {!legacy && fu ? (
               <FollowUpForm
+                key={detail.id}
                 leadId={detail.id}
                 assignee={fu.assignee ?? ""}
                 {...dateToCyprusInputs(fu.followUpAt)}
@@ -916,7 +921,7 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
                 </li>
               </ol>
               {!legacy ? (
-                <NoteForm leadId={detail.id} author={author} />
+                <NoteForm key={detail.id} leadId={detail.id} author={author} />
               ) : null}
             </div>
             </div>
