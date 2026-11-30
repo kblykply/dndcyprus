@@ -146,7 +146,7 @@ export default async function TodayPage() {
             <span className="text-xs text-slate-500">En eski önce</span>
           </div>
           {items.length ? (
-            <div className={noNumber.length ? "xl:max-h-[560px] xl:overflow-y-auto xl:pr-1" : "xl:h-0 xl:min-h-[320px] xl:flex-1 xl:overflow-y-auto xl:pr-1"}>
+            <div className={noNumber.length ? "xl:max-h-[560px] xl:overflow-y-auto xl:pr-1" : "xl:h-0 xl:min-h-[320px] xl:flex-[1_1_0px] xl:overflow-y-auto xl:pr-1"}>
               <ul className="space-y-3">
                 {items.slice(0, 40).map((it, i) => (
                   <AgendaRow key={`${it.kind}-${it.lead.id}`} it={it} pageId={pageId} className={i >= 6 ? "hidden xl:block" : ""} />
@@ -166,7 +166,7 @@ export default async function TodayPage() {
 
           {noNumber.length ? (
             // 30.11 kullanıcı: "burası boş": kart sütunun kalanını doldurur; numara bırakmayan son kişiler kendi içinde kayan listede
-            <section className="mt-6 flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 xl:flex-1" aria-labelledby="numarasiz">
+            <section className="mt-6 flex min-h-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 xl:flex-[1_1_0px]" aria-labelledby="numarasiz">
               <Link href="/admin/leads?mesaj=numarasiz" className="-m-1 flex shrink-0 items-center gap-3.5 rounded-xl p-1 hover:bg-slate-50">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
                   <PhoneOff className="h-5 w-5" aria-hidden />
@@ -180,7 +180,7 @@ export default async function TodayPage() {
                 <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden />
               </Link>
               <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">En son yazanlar</p>
-              <ul className="mt-1 max-h-[280px] divide-y divide-slate-100 overflow-y-auto pr-1 xl:h-0 xl:max-h-none xl:min-h-[150px] xl:flex-1">
+              <ul className="mt-1 max-h-[280px] divide-y divide-slate-100 overflow-y-auto pr-1 xl:h-0 xl:max-h-none xl:min-h-[150px] xl:flex-[1_1_0px]">
                 {[...noNumber]
                   .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
                   .slice(0, 40)
