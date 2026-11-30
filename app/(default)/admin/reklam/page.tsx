@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Megaphone, BadgeCheck, UserCheck, PieChart } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { isSalesLead, originGroup, sourceGroup, statusInfo } from "@/lib/lead-status";
 import { AD_DIMENSIONS, adKey, groupLeads, inRange, isQualified, overviewPeriod, periodBuckets, sourceColor, type AdDimension } from "@/lib/lead-stats";
 import { BarList, ChartCard, Empty } from "../charts";
@@ -19,7 +19,7 @@ const pct = (a: number, b: number) => (b ? `%${((a / b) * 100).toFixed(1).replac
 
 export default async function AdReportPage(props: { searchParams?: Promise<{ donem?: string; boyut?: string }> } = {}) {
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/reklam");
+  await ensurePanelSession(store, "/admin/login?next=/admin/reklam");
   const sp = (await props.searchParams) ?? {};
   const period = overviewPeriod(sp.donem);
   const dim: AdDimension = (AD_DIMENSIONS.find((d) => d.key === sp.boyut)?.key ?? "kanal") as AdDimension;

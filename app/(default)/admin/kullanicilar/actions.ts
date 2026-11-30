@@ -77,6 +77,7 @@ export async function resetPassword(formData: FormData) {
     const found = users.find((u) => u.user === user);
     if (!found) return null;
     found.hash = hash;
+    found.sessionsFrom = new Date().toISOString(); // eski şifreyle açılmış oturumlar düşer
     return found.name;
   });
   if (!name) back({ hata: "Kullanıcı bulunamadı." });
@@ -96,6 +97,8 @@ export async function updateUser(formData: FormData) {
     const found = users[i];
     if (op === "sil") users.splice(i, 1);
     if (op === "kapat" || op === "ac") found.active = op === "ac";
+    // kapatılınca açık oturumlar düşer; sonra yeniden açılsa da eski oturumlar geri gelmez
+    if (op === "kapat") found.sessionsFrom = new Date().toISOString();
     if (op === "eposta") found.email = email || undefined;
     return found.name;
   });

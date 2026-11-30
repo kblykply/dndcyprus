@@ -277,3 +277,33 @@ test("score balance: a few night messages in a short period lean on the responde
   const all = r.responderScore(convs, now, 90);
   assert.equal(all.parts.find((p) => p.key === "sabah").balanced, undefined);
 });
+
+test("30.11 audit: sessions opened before a password change, a closed login or a re-created account are no longer valid", async () => {
+  const db = fakeUsersPrisma();
+  const pu = loadTypeScript("lib/panel-users.ts", { globals: { Buffer }, mocks: { "@/lib/prisma": { prisma: db.prisma } } });
+  const T = Date.parse("2026-11-30T10:00:00Z");
+  await pu.savePanelUsers([{ user: "talha", name: "Talha", role: "satis", active: true, hash: "h", createdAt: new Date(T - 86_400_000).toISOString() }]);
+  assert.equal(await pu.panelUserStillValid("talha", "satis", T), true);
+  assert.equal(await pu.panelUserStillValid("talha", "admin", T), false); // rol değişti
+  assert.equal(await pu.panelUserStillValid("ahmet", "satis", T), false); // silindi
+  // şifre değişti / giriş kapatıldı: o andan önce açılan oturum düşer, sonra açılan geçer
+  await pu.savePanelUsers([{ user: "talha", name: "Talha", role: "satis", active: true, hash: "h2", createdAt: new Date(T - 86_400_000).toISOString(), sessionsFrom: new Date(T).toISOString() }]);
+  assert.equal(await pu.panelUserStillValid("talha", "satis", T - 1000), false);
+  assert.equal(await pu.panelUserStillValid("talha", "satis", T + 1000), true);
+  // silinip aynı adla yeniden açılan hesap: eski telefondaki oturum geçmez
+  await pu.savePanelUsers([{ user: "talha", name: "Talha", role: "satis", active: true, hash: "", createdAt: new Date(T + 5000).toISOString() }]);
+  assert.equal(await pu.panelUserStillValid("talha", "satis", T + 1000), false);
+  // bozuk ya da eski kayıtta tarih yoksa yalnız açık/rol denetlenir
+  await pu.savePanelUsers([{ user: "talha", name: "Talha", role: "satis", active: true, hash: "h", createdAt: "x" }]);
+  assert.equal(await pu.panelUserStillValid("talha", "satis", T), true);
+});
+
+test("30.11 audit: logout keeps where the person was going (only inside /admin)", async () => {
+  const { GET } = loadTypeScript("app/(default)/admin/logout/route.ts", { env: ENV, globals });
+  const go = async (q) => new URL((await GET(new NextRequest(`https://local.test/admin/logout${q}`))).headers.get("location"));
+  const a = await go("?next=%2Fadmin%2Fleads%3Fid%3D12");
+  assert.equal(a.pathname, "/admin/login");
+  assert.equal(a.searchParams.get("next"), "/admin/leads?id=12");
+  assert.equal((await go("?next=https%3A%2F%2Fevil.example")).searchParams.get("next"), "/admin/bugun");
+  assert.equal((await go("")).search, "");
+});

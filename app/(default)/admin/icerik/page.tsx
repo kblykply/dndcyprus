@@ -7,7 +7,7 @@ import {
   TreePalm, Trees, Users, Wallet, Waves, type LucideIcon,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { SCOPES } from "@/lib/content/scopes";
 import { COLLECTIONS, listItems } from "@/lib/content/admin";
 import { cyprusDateTime } from "@/lib/lead-status";
@@ -56,7 +56,7 @@ export default async function ContentHome(props: { searchParams?: Promise<{ degi
   const sp = (await props.searchParams) ?? {};
   const logPageReq = Math.max(1, Math.floor(Number(sp.degisiklik) || 1));
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/icerik");
+  await ensurePanelSession(store, "/admin/login?next=/admin/icerik");
   const queue = await translationQueueSummary();
   const queueDetail = [
     "Google'ın ücretsiz çeviri servisi yoğun olduğu için bekliyor; 10 dakikada bir kendiliğinden deneniyor.",

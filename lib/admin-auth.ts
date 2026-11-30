@@ -1,7 +1,7 @@
 // lib/admin-auth.ts — panel sunucu eylemleri için ortak oturum ve "yazan" bilgisi (yalnız sunucu)
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ADMIN_SESSION_COOKIE, readAdminSession, type AdminSession } from "./admin-session";
+import { ADMIN_SESSION_COOKIE, ADMIN_SESSION_MAX_AGE, readAdminSession, type AdminSession } from "./admin-session";
 import { panelUserStillValid } from "./panel-users";
 
 export const AUTHOR_COOKIE = "admin_author";
@@ -16,13 +16,31 @@ const ENV_ADMIN_COOKIE = /^[1-9]\d*\.[a-f0-9]{64}$/;
 export async function activeAdminSession(value: string | undefined | null): Promise<AdminSession | null> {
   const s = await readAdminSession(value);
   if (!s || ENV_ADMIN_COOKIE.test(value || "")) return s;
-  return (await panelUserStillValid(s.user, s.role)) ? s : null;
+  // oturumun açıldığı an (bitiş − 8 saat): şifre değişince / giriş kapatılınca / hesap yeniden açılınca eski oturumlar düşer
+  const issuedAt = Number(String(value).split(".")[0]) - ADMIN_SESSION_MAX_AGE * 1000;
+  return (await panelUserStillValid(s.user, s.role, issuedAt)) ? s : null;
+}
+
+type CookieStore = Awaited<ReturnType<typeof cookies>>;
+
+/**
+ * Panel sayfası ve eylemi başında: imza yoksa giriş sayfasına; imza var ama hesap silinmiş / kapatılmış / şifresi değişmişse
+ * çıkışa (çerez silinir, girişten sonra aynı yere dönülür). Menüden sayfa değiştirirken (Link) ortak düzen yeniden çalışmadığı
+ * için denetim her sayfada yapılır (30.11: kapatılan kişi menüden gezince talepleri görmeye devam ediyordu).
+ */
+export async function ensurePanelSession(store: CookieStore, login: string) {
+  const value = store.get(ADMIN_SESSION_COOKIE)?.value;
+  if (!(await readAdminSession(value))) redirect(login);
+  if (!(await activeAdminSession(value))) {
+    const next = new URL(login, "https://panel.invalid").searchParams.get("next") || "/admin/bugun";
+    redirect(`/admin/logout?${new URLSearchParams({ next })}`);
+  }
 }
 
 /** Sunucu eylemleri doğrudan POST ile de çağrılabilir: her eylem oturumu yeniden doğrular */
 export async function requireAdmin(next = "/admin") {
   const store = await cookies();
-  if (!(await activeAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect(`/admin/login?next=${encodeURIComponent(next)}`);
+  await ensurePanelSession(store, `/admin/login?next=${encodeURIComponent(next)}`);
   return store;
 }
 

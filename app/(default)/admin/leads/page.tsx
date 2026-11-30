@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AlarmClock, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, Download, ExternalLink, Hourglass, Mail, MessageCircle, MessageSquareWarning, Phone, PhoneOff, Search, ArrowLeft, Pencil, Plus, X } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { ATTRIBUTION_KEYS, sanitizeAttribution, type Touch } from "@/lib/attribution";
 import {
   LEAD_STATUSES,
@@ -325,7 +325,7 @@ function TouchList({ title, touch }: { title: string; touch: Touch | null }) {
 
 export default async function AdminLeadsPage(props: { searchParams?: Promise<Record<string, string | string[] | undefined>> } = {}) {
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/leads");
+  await ensurePanelSession(store, "/admin/login?next=/admin/leads");
 
   // aynı parametre adreste iki kez geçerse (ör. eski yer imi) Next dizi verir; filtre sessizce kapanmasın diye ilk değer alınır
   const sp: SP = Object.fromEntries(Object.entries((await props.searchParams) ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));

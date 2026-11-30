@@ -36,12 +36,18 @@ export async function middleware(req: NextRequest) {
 
   /* ---------------- ADMIN GUARD ---------------- */
   if (pathname.startsWith("/admin")) {
+    // panel düzeni oturumu düşen kişiyi girişten sonra aynı sayfaya döndürebilsin diye istenen yol isteğe eklenir
+    const pass = () => {
+      const h = new Headers(req.headers);
+      h.set("x-admin-path", `${pathname}${req.nextUrl.search}`);
+      return NextResponse.next({ request: { headers: h } });
+    };
     // Eskiden çerezin yalnızca varlığına bakılıyordu; artık imza doğrulanıyor.
     const session = await readAdminSession(req.cookies.get(ADMIN_SESSION_COOKIE)?.value);
     const isLoggedIn = !!session;
 
     // şifre belirleme bağlantısı girişsiz açılır (bağlantıdaki tek kullanımlık anahtar sayfada doğrulanır)
-    if (pathname === "/admin/sifre") return NextResponse.next();
+    if (pathname === "/admin/sifre") return pass();
 
     if (pathname.startsWith("/admin/login") || pathname.startsWith("/admin/logout")) {
       if (pathname.startsWith("/admin/login") && isLoggedIn) {
@@ -50,7 +56,7 @@ export async function middleware(req: NextRequest) {
         url.search = "";
         return NextResponse.redirect(url);
       }
-      return NextResponse.next();
+      return pass();
     }
 
     if (!isLoggedIn) {
@@ -82,7 +88,7 @@ export async function middleware(req: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    return NextResponse.next();
+    return pass();
   }
 
   /* ---------------- ROOT → /tr veya /en ---------------- */

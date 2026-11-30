@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { COLLECTIONS, isCollectionKey, listItems } from "@/lib/content/admin";
 import { ConfirmButton } from "../../../leads/LeadControls";
 import { deleteItem, moveItemDown, moveItemUp, toggleItem } from "../../actions";
@@ -14,7 +14,7 @@ export default async function CollectionPage({ params, searchParams }: { params:
   const { col } = await params;
   const sp = await searchParams;
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect(`/admin/login?next=/admin/icerik/liste/${col}`);
+  await ensurePanelSession(store, `/admin/login?next=/admin/icerik/liste/${col}`);
   if (!isCollectionKey(col)) notFound();
   const def = COLLECTIONS[col];
   const { seeded, items } = await listItems(col);

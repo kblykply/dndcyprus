@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { utcToCyprusLocal } from "@/lib/lead-status";
 import LeadForm from "../LeadForm";
 import { createLead } from "../actions";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NewLeadPage() {
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/leads/yeni");
+  await ensurePanelSession(store, "/admin/login?next=/admin/leads/yeni");
   return (
     <div className="mx-auto max-w-3xl">
       <Link href="/admin/leads" className="inline-flex items-center gap-2 text-sm font-medium text-teal-700 hover:underline">

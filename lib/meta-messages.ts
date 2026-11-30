@@ -8,9 +8,10 @@
 //                      pages_manage_metadata, instagram_basic, instagram_manage_messages (izin yoksa yalnız hata yazılır)
 // Meta yalnız sohbetin son 20 mesajını verir; ilk çalışmada son 60 gün aktarılır, sonra yalnız değişen sohbetlere bakılır.
 import { prisma } from "@/lib/prisma";
+import { acquireSyncLock, releaseSyncLock } from "@/lib/sync-lock";
 import { leadEmailConfigured, sendLeadEmail } from "@/lib/lead-email";
 import { dndAkisLeadConfigured, sendDndAkisLead } from "@/lib/dnd-akis-lead";
-import { allPages, graph, phoneKey, projectOf } from "@/lib/meta-leads";
+import { allPages, graph, phoneKey, projectOf, samePersonCandidates } from "@/lib/meta-leads";
 import { capiCandidateLeadIds, capiErrorText, pageDataset, pendingConversions, sendConversions } from "@/lib/meta-msg-capi";
 import { MSG_RESPONDER, withoutDeleted } from "@/lib/meta-msg-view";
 import { isSalesLead } from "@/lib/lead-status";
@@ -42,6 +43,8 @@ export type MetaMsgState = {
   lastRunAt?: string;
   /** platform başına: bu zamandan sonra güncellenen sohbetlere bakılır */
   lastTs?: Partial<Record<MsgPlatform, number>>;
+  /** liste sınırda kesildiyse kalan eski sohbetlerin devam imleci (sonraki çalışmalar oradan sürer; 30.11) */
+  backfill?: Partial<Record<MsgPlatform, { after: string; since: number }>>;
   inserted?: number;
   updated?: number;
   merged?: number;
@@ -206,14 +209,17 @@ const LIST = {
  * `since` sonrasında güncellenen sohbetler (Meta yeniden eskiye verir; sınıra gelince durulur). Süre sınırına yaklaşınca
  * eldekiyle döner (ilk geçmiş aktarımında en yeni sohbetler alınmış olur).
  */
-async function recentConversations(pageId: string, token: string, platform: MsgPlatform, since: number, deadline = Number.POSITIVE_INFINITY) {
+async function recentConversations(pageId: string, token: string, platform: MsgPlatform, since: number, deadline = Number.POSITIVE_INFINITY, after?: string) {
   const out: GraphConv[] = [];
   const cfg = LIST[platform];
   let next: string | null = null;
+  let done = false;
   for (let i = 0; i < 20; i++) {
     if (i > 0 && Date.now() > deadline - cfg.timeout) break;
     const page: { data?: GraphConv[]; paging?: { next?: string } } =
-      i === 0 ? await graph(`${pageId}/conversations`, token, { platform, fields: cfg.fields, limit: cfg.limit }, cfg.timeout) : await graph(next!, token, {}, cfg.timeout);
+      i === 0
+        ? await graph(`${pageId}/conversations`, token, { platform, fields: cfg.fields, limit: cfg.limit, ...(after ? { after } : {}) }, cfg.timeout)
+        : await graph(next!, token, {}, cfg.timeout);
     let stop = false;
     for (const c of page.data ?? []) {
       if (Date.parse(c.updated_time) < since) {
@@ -223,9 +229,21 @@ async function recentConversations(pageId: string, token: string, platform: MsgP
       out.push(c);
     }
     next = page.paging?.next ?? null;
-    if (stop || !next) break;
+    if (stop || !next) {
+      done = true;
+      break;
+    }
   }
-  return out;
+  // sayfa ya da süre sınırında kesildiyse: kalan (daha eski) sohbetler için Meta'nın devam imleci (yalnız imleç, anahtar değil)
+  let rest: string | null = null;
+  if (!done && next) {
+    try {
+      rest = new URL(next).searchParams.get("after");
+    } catch {
+      rest = null;
+    }
+  }
+  return { list: out, after: rest };
 }
 
 /**
@@ -279,12 +297,7 @@ type Notify = { leadId: number; at: Date; v: { name: string; email: string; phon
 async function findPerson(phone: string | null, email: string) {
   const pk = phoneKey(phone);
   if (!pk && !email) return null;
-  const candidates = await prisma.contactMessage.findMany({
-    where: { OR: [...(email ? [{ email: { equals: email, mode: "insensitive" as const } }] : []), ...(pk ? [{ phone: { endsWith: pk.slice(-9) } }] : [])] },
-    select: { id: true, phone: true, email: true },
-    orderBy: { createdAt: "asc" },
-    take: 5,
-  });
+  const candidates = await samePersonCandidates(email, pk);
   return candidates.find((c) => (pk && phoneKey(c.phone) === pk) || (email && c.email.toLowerCase() === email)) ?? null;
 }
 
@@ -313,13 +326,27 @@ async function findImported(name: string) {
  * Yeni ve değişen sohbetleri panele işler. 90 sn ve 300 tekil mesaj okuma sınırı var; sınıra gelinirse kalan sohbetler bir
  * sonraki çalışmada işlenir (platformun kaldığı yer işlenen son sohbetin zamanı olur).
  */
-export async function syncMetaMessages(): Promise<MetaMsgState & { ok: boolean }> {
+export async function syncMetaMessages(): Promise<MetaMsgState & { ok: boolean; busy?: boolean }> {
+  // zamanlanmış görev ile "Meta'dan çek" aynı anda çalışınca aynı sohbet iki talep açıyordu (30.11): kilit alınamazsa tur atlanır
+  if (!(process.env.META_LEADS_TOKEN || "").trim()) return syncMetaMessagesOnce();
+  if (!(await acquireSyncLock(META_MSG_SYNC_KEY, 180_000)))
+    return { ...((await loadMetaMsgState()) ?? {}), inserted: 0, updated: 0, merged: 0, error: null, ok: true, busy: true };
+  try {
+    return await syncMetaMessagesOnce();
+  } finally {
+    await releaseSyncLock(META_MSG_SYNC_KEY);
+  }
+}
+
+async function syncMetaMessagesOnce(): Promise<MetaMsgState & { ok: boolean }> {
   const token = (process.env.META_LEADS_TOKEN || "").trim();
   const prev = (await loadMetaMsgState()) ?? {};
   const now = Date.now();
   const state: MetaMsgState = { ...prev, lastRunAt: new Date(now).toISOString(), inserted: 0, updated: 0, merged: 0, conversations: 0, error: null };
   const convs: Record<string, ConvMemo> = { ...(prev.convs ?? {}) };
   const lastTs: Partial<Record<MsgPlatform, number>> = { ...(prev.lastTs ?? {}) };
+  const backfill: NonNullable<MetaMsgState["backfill"]> = { ...(prev.backfill ?? {}) };
+  const newlyAnswered = new Set<number>();
   const errors: string[] = [];
   const notify: Notify[] = [];
   const budget = { left: 300 };
@@ -331,6 +358,7 @@ export async function syncMetaMessages(): Promise<MetaMsgState & { ok: boolean }
     const kept = Object.entries(convs).sort((a, b) => b[1].t - a[1].t).slice(0, 3000);
     state.convs = Object.fromEntries(kept);
     state.lastTs = lastTs;
+    state.backfill = backfill;
     state.error = errors.length ? errors.join(" · ").slice(0, 400) : null;
     await prisma.syncState.upsert({
       where: { key: META_MSG_SYNC_KEY },
@@ -471,8 +499,20 @@ export async function syncMetaMessages(): Promise<MetaMsgState & { ok: boolean }
         const label = t.platform === "instagram" ? "Instagram" : "Messenger";
         try {
           const since = (lastTs[t.platform] ?? now - BACKFILL_DAYS * DAY) - 3600_000;
+          const process = async (conv: GraphConv) => {
+            const before = convs[conv.id];
+            await handle(conv, t.platform, t.ownIds, pageToken);
+            state.conversations = (state.conversations ?? 0) + 1;
+            const after = convs[conv.id];
+            // yeni cevap (ya da cevaplı sohbet ilk kez talebe bağlandı): sorumlu boşsa cevap veren yazılır. Eskiden her çalışmada
+            // bütün cevaplı sohbetlere yazılıyordu; ekibin kaldırdığı sorumlu 10 dakika içinde geri geliyordu (30.11)
+            if (after?.l && after.a && (!before?.l || after.a !== before.a)) newlyAnswered.add(after.l);
+            // ekibin yeni cevabı (ilk geçmiş aktarımı değil, son 24 saat): talebe "Talha cevap verdi" notu
+            if (before && after?.l && after.a && after.a !== before.a && Date.now() - after.a < DAY) replies.push({ leadId: after.l, at: after.a, platform: t.platform });
+          };
           // eskiden yeniye: süre ya da okuma sınırı dolarsa kalan yer kaydedilir, sonraki çalışma oradan sürer
-          const list = (await recentConversations(page.id, pageToken, t.platform, since, deadline)).sort((a, b) => Date.parse(a.updated_time) - Date.parse(b.updated_time));
+          const top = await recentConversations(page.id, pageToken, t.platform, since, deadline);
+          const list = top.list.sort((a, b) => Date.parse(a.updated_time) - Date.parse(b.updated_time));
           let reached = lastTs[t.platform] ?? 0;
           let complete = true;
           for (const conv of list) {
@@ -480,15 +520,30 @@ export async function syncMetaMessages(): Promise<MetaMsgState & { ok: boolean }
               complete = false;
               break;
             }
-            const before = convs[conv.id];
-            await handle(conv, t.platform, t.ownIds, pageToken);
-            state.conversations = (state.conversations ?? 0) + 1;
-            // ekibin yeni cevabı (ilk geçmiş aktarımı değil, son 24 saat): talebe "Talha cevap verdi" notu
-            const after = convs[conv.id];
-            if (before && after?.l && after.a && after.a !== before.a && Date.now() - after.a < DAY) replies.push({ leadId: after.l, at: after.a, platform: t.platform });
+            await process(conv);
             reached = Math.max(reached, Date.parse(conv.updated_time));
           }
           lastTs[t.platform] = complete ? Math.max(reached, now - 3600_000) : reached;
+          // liste sayfa/süre sınırında kesildiyse daha eski sohbetler hiç okunmamıştır: yer imi tutulur (eskiden kalıcı atlanıyordu)
+          let carry = backfill[t.platform];
+          if (top.after && !carry) carry = { after: top.after, since };
+          // yer imi önce kaydedilir: eski sayfa okunurken hata olursa (ör. Meta zaman aşımı) kaybolmasın
+          if (carry) backfill[t.platform] = carry;
+          if (carry && complete && Date.now() < deadline - 30_000) {
+            const old = await recentConversations(page.id, pageToken, t.platform, carry.since, deadline, carry.after);
+            let done = true;
+            for (const conv of old.list) {
+              if (Date.now() > deadline || budget.left <= 0) {
+                done = false;
+                break;
+              }
+              await process(conv);
+            }
+            // yarıda kaldıysa aynı imleçten yeniden (işlenenler tekrar not açmaz); bittiyse sıradaki imleç ya da tamam
+            if (done) carry = old.after ? { after: old.after, since: carry.since } : undefined;
+          }
+          if (carry) backfill[t.platform] = carry;
+          else delete backfill[t.platform];
         } catch (e) {
           errors.push(`${label}: ${messageError(e)}`);
         }
@@ -496,7 +551,7 @@ export async function syncMetaMessages(): Promise<MetaMsgState & { ok: boolean }
     }
     // cevap verilen mesaj talepleri: sorumlu boşsa cevap veren (Talha); yeni cevaplar talebin geçmişine not
     try {
-      const answered = [...new Set(Object.values(convs).filter((m) => m.l && m.a).map((m) => m.l!))];
+      const answered = [...newlyAnswered];
       if (answered.length) {
         const r = await prisma.contactMessage.updateMany({ where: { id: { in: answered }, assignee: null }, data: { assignee: MSG_RESPONDER } });
         state.assigned = r.count;

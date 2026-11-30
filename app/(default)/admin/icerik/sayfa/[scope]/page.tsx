@@ -4,7 +4,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, ExternalLink, Languages, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { CONTENT_LOCALES, LOCALE_LABELS, editorPlan, fieldLabel, type ContentLocale } from "@/lib/content/core";
 import { SCOPES, isScopeKey } from "@/lib/content/scopes";
 import { overrideCounts, sectionState } from "@/lib/content/admin";
@@ -23,7 +23,7 @@ export default async function ScopeEditor({ params, searchParams }: { params: Pr
   const { scope } = await params;
   const sp = await searchParams;
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect(`/admin/login?next=/admin/icerik/sayfa/${scope}`);
+  await ensurePanelSession(store, `/admin/login?next=/admin/icerik/sayfa/${scope}`);
   if (!isScopeKey(scope)) notFound();
   const def = SCOPES[scope];
   const locale: ContentLocale = (CONTENT_LOCALES as readonly string[]).includes(sp.dil ?? "") ? (sp.dil as ContentLocale) : "tr";

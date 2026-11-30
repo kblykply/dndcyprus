@@ -7,6 +7,7 @@
 //                              business_management, ads_read) — Vercel, Production
 //   META_GRAPH_API_VERSION  → isteğe bağlı (ör. v23.0)
 import { prisma } from "@/lib/prisma";
+import { acquireSyncLock, releaseSyncLock } from "@/lib/sync-lock";
 import { leadEmailConfigured, sendLeadEmail } from "@/lib/lead-email";
 import { dndAkisLeadConfigured, sendDndAkisLead } from "@/lib/dnd-akis-lead";
 
@@ -107,6 +108,22 @@ export const phoneKey = (p: string | null | undefined) => {
   return d.length >= 8 ? d.slice(-10) : "";
 };
 
+/**
+ * Panelde aynı kişi olabilecek kayıtlar: e-posta (büyük/küçük harf duyarsız) ya da telefonun son 9 rakamı. Web formu ve panel
+ * numarayı boşluklu saklar ("+90 533 123 45 67"); eskiden ham metinde "endsWith" arandığı için bu kişiler bulunamıyor, Meta'dan
+ * yazınca ikinci talep ve ikinci bildirim açılıyordu (30.11). Karşılaştırma yalnız rakamlarla yapılır.
+ */
+export async function samePersonCandidates(email: string, pk: string): Promise<{ id: number; phone: string | null; email: string }[]> {
+  if (!email && !pk) return [];
+  const mail = email ? email.toLowerCase() : "@@yok@@"; // hiçbir e-postaya eşit olmaz
+  const like = pk ? `%${pk.slice(-9)}` : "x"; // rakamlardan oluşan metin "x"e benzemez
+  return prisma.$queryRaw<{ id: number; phone: string | null; email: string }[]>`
+    SELECT "id", "phone", "email" FROM "ContactMessage"
+    WHERE lower("email") = ${mail} OR regexp_replace(coalesce("phone", ''), '[^0-9]', '', 'g') LIKE ${like}
+    ORDER BY "createdAt" ASC, "id" ASC
+    LIMIT 5`;
+}
+
 /* ---------------- Graph API ---------------- */
 
 export async function graph<T>(path: string, token: string, params: Record<string, string> = {}, timeoutMs = 20_000): Promise<T> {
@@ -152,7 +169,18 @@ export async function loadMetaSyncState(): Promise<MetaSyncState | null> {
  * Yeni talepleri çeker ve panele ekler. İlk çalışmada son 90 günü (Meta'nın sakladığı süre) alır; sonra son talepten 1 saat
  * öncesinden başlar (çakışma eventId ile ayıklanır). Bildirim e-postası yalnız son 3 saatte gelen ve toplu olmayan taleplerde.
  */
-export async function syncMetaLeads(): Promise<MetaSyncState & { ok: boolean }> {
+export async function syncMetaLeads(): Promise<MetaSyncState & { ok: boolean; busy?: boolean }> {
+  // aynı anda ikinci çalışma (zamanlanmış görev + "Meta'dan çek") aynı talebi iki kez açmasın: kilit alınamazsa bu tur atlanır
+  if (!metaLeadsConfigured()) return syncMetaLeadsOnce();
+  if (!(await acquireSyncLock(META_SYNC_KEY, 180_000))) return { ...((await loadMetaSyncState()) ?? {}), inserted: 0, merged: 0, error: null, ok: true, busy: true };
+  try {
+    return await syncMetaLeadsOnce();
+  } finally {
+    await releaseSyncLock(META_SYNC_KEY);
+  }
+}
+
+async function syncMetaLeadsOnce(): Promise<MetaSyncState & { ok: boolean }> {
   const token = (process.env.META_LEADS_TOKEN || "").trim();
   const prev = (await loadMetaSyncState()) ?? {};
   const now = Date.now();
@@ -199,11 +227,7 @@ export async function syncMetaLeads(): Promise<MetaSyncState & { ok: boolean }> 
           }
           // aynı kişi panelde varsa (telefon / e-posta) yeni kayıt açılmaz, not düşülür
           const pk = phoneKey(v.phone);
-          const candidates = await prisma.contactMessage.findMany({
-            where: { OR: [...(v.email ? [{ email: { equals: v.email, mode: "insensitive" as const } }] : []), ...(pk ? [{ phone: { endsWith: pk.slice(-9) } }] : [])] },
-            select: { id: true, phone: true, email: true },
-            take: 5,
-          });
+          const candidates = await samePersonCandidates(v.email, pk);
           const match = candidates.find((c) => (pk && phoneKey(c.phone) === pk) || (v.email && c.email.toLowerCase() === v.email));
           if (match) {
             await prisma.leadNote.create({

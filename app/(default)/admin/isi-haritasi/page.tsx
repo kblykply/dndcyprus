@@ -7,7 +7,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ExternalLink, Flame, MousePointerClick, MousePointer2, RefreshCw, ScrollText, Undo2, Users, Video } from "lucide-react";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { clarityAggregate, clarityConfigured, clarityLink, clarityTotals, cyprusDay, weighted, type ClarityResponse } from "@/lib/clarity";
 import { loadClarity } from "@/lib/clarity-sync";
 import { BarList, ChartCard, Donut, Empty } from "../charts";
@@ -81,7 +81,7 @@ function pageList(cur: number, total: number): (number | null)[] {
 
 export default async function HeatmapPage(props: { searchParams?: Promise<{ donem?: string; mesaj?: string; sayfa?: string }> } = {}) {
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/isi-haritasi");
+  await ensurePanelSession(store, "/admin/login?next=/admin/isi-haritasi");
   const sp = (await props.searchParams) ?? {};
   const period = PERIODS.find((p) => p.key === sp.donem) ?? PERIODS[2];
   const daysNum = period.days === "anlik" ? 1 : period.days;

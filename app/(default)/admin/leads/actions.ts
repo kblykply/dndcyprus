@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { ADMIN_SESSION_COOKIE, readAdminSession, safeAdminNext } from "@/lib/admin-session";
-import { activeAdminSession } from "@/lib/admin-auth";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { MANUAL_CHANNELS, isLeadStatus, manualChannel, parseLeadForm, statusInfo } from "@/lib/lead-status";
 import { metaLeadsConfigured, syncMetaLeads } from "@/lib/meta-leads";
 import { syncMetaMessages } from "@/lib/meta-messages";
@@ -18,7 +18,7 @@ const AUTHOR_COOKIE = "admin_author";
 
 async function requireAdmin() {
   const store = await cookies();
-  if (!(await activeAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/leads");
+  await ensurePanelSession(store, "/admin/login?next=/admin/leads");
   return store;
 }
 
@@ -260,7 +260,9 @@ export async function pullMetaLeadsLive(): Promise<LiveState> {
     s.updated ? `${s.updated} mesaj talebi güncellendi` : "",
     (r.merged ?? 0) + (s.merged ?? 0) ? `${(r.merged ?? 0) + (s.merged ?? 0)} talep mevcut kişiye not düşüldü` : "",
   ].filter(Boolean);
-  const msg = parts.length ? `${parts.join(", ")}.` : "Meta'da yeni talep yok.";
+  // otomatik kontrol o an çalışıyorsa bu tur atlanır (aynı talep iki kez açılmasın)
+  if (r.busy && s.busy) return { ok: true, message: "Meta şu an otomatik olarak güncelleniyor; yarım dakika sonra yeniden deneyin.", at: Date.now() };
+  const msg = parts.length ? `${parts.join(", ")}.` : r.busy || s.busy ? "Yeni talep yok (diğer bölüm şu an otomatik güncelleniyor)." : "Meta'da yeni talep yok.";
   if (r.error && s.error) return { error: `Meta: ${r.error} · Mesajlar: ${s.error}`, at: Date.now() };
   if (r.error) return { error: `Meta formları: ${r.error}`, at: Date.now() };
   // mesaj izni henüz yoksa form çekimi yine çalışır; uyarı mesajın sonuna eklenir

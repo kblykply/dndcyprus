@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { manualChannel, utcToCyprusLocal } from "@/lib/lead-status";
 import LeadForm from "../../LeadForm";
 import { ConfirmButton } from "../../LeadControls";
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function EditLeadPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: raw } = await params;
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect(`/admin/login?next=/admin/leads`);
+  await ensurePanelSession(store, `/admin/login?next=/admin/leads`);
   const id = Number(raw);
   if (!Number.isSafeInteger(id) || id <= 0) notFound();
   const lead = await prisma.contactMessage.findUnique({ where: { id } });

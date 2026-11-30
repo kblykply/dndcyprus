@@ -15,6 +15,7 @@ function fakePrisma(existing = []) {
   const rows = existing.map((r, i) => ({ id: i + 1, email: "", phone: null, eventId: null, subject: "", message: "", project: null, form: null, status: "yeni", statusAt: null, ...r }));
   const notes = [];
   let state = null;
+  const locks = new Map();
   const match = (r, where) => {
     if (where.eventId) return r.eventId === where.eventId;
     if (where.OR) return where.OR.some((c) => (c.email ? r.email.toLowerCase() === c.email.equals.toLowerCase() : c.phone ? String(r.phone || "").endsWith(c.phone.endsWith) : false));
@@ -23,12 +24,23 @@ function fakePrisma(existing = []) {
     return true;
   };
   return {
-    rows, notes, get state() { return state; },
+    rows, notes, locks, get state() { return state; },
     prisma: {
       syncState: {
         findUnique: async () => (state ? { key: "meta-mesaj", data: state } : null),
         upsert: async ({ create }) => { state = J(create.data); return {}; },
+        // eşitleme kilidi (lib/sync-lock): satır yoksa create, varsa süresi dolmuşsa updateMany
+        create: async ({ data }) => { if (locks.has(data.key)) throw new Error("unique"); locks.set(data.key, new Date()); return {}; },
+        updateMany: async ({ where, data }) => {
+          const at = locks.get(where.key);
+          if (at === undefined || (where.updatedAt && !(at < where.updatedAt.lt))) return { count: 0 };
+          locks.set(where.key, data.updatedAt ?? new Date());
+          return { count: 1 };
+        },
       },
+      // samePersonCandidates: e-posta ya da telefonun yalnız rakamlarıyla son 9 hane
+      $queryRaw: async (_sql, mail, like) =>
+        rows.filter((r) => String(r.email || "").toLowerCase() === mail || (like !== "x" && String(r.phone || "").replace(/\D/g, "").endsWith(like.slice(1)))).slice(0, 5),
       contactMessage: {
         findFirst: async ({ where }) => rows.find((r) => match(r, where)) ?? null,
         findUnique: async ({ where }) => rows.find((r) => r.id === where.id) ?? null,
@@ -347,4 +359,74 @@ test("Messenger conversions: dataset once, LeadSubmitted when a number arrives, 
   await m.syncMetaMessages();
   assert.equal(posts.length, 3);
   assert.equal(posts[2].body.data[0].event_name, "QualifiedLead");
+});
+
+test("30.11 audit: spaced phone matches, a second run while one is going is skipped, a cleared Sorumlu is not re-assigned", async () => {
+  // web formu numarayı boşluklu saklar: Messenger'dan aynı numara gelince yeni talep açılmaz, not düşer
+  const db = fakePrisma([{ name: "Web Müşterisi", email: "", phone: "+90 533 765 43 21", form: "home" }]);
+  const page = { id: PAGE, name: "DND Cyprus" };
+  const u1 = { id: "u1", name: "Mehmet Kaya" };
+  const u5 = { id: "u5", name: "Ali Veli" };
+  let chats = [
+    conv("c1", 60_000, [u1, page], [msg("m1", u1, "Numaram 0533 765 43 21", 60_000)]),
+    conv("c5", 120_000, [u5, page], [msg("a2", page, "Merhaba, yardımcı olalım", 100_000), msg("a1", u5, "NeoCity? 0548 111 22 33", 120_000)]),
+  ];
+  const m = load({ env: { META_LEADS_TOKEN: "x" }, globals: { fetch: graphFetch({ messenger: () => chats, instagram: [] }) }, prisma: db.prisma });
+
+  // başka çalışma sürerken (kilit tutuluyor) bu tur atlanır
+  db.locks.set("kilit:meta-mesaj", new Date());
+  const busy = await m.syncMetaMessages();
+  assert.equal(busy.busy, true);
+  assert.equal(db.rows.length, 1);
+  db.locks.set("kilit:meta-mesaj", new Date(0));
+
+  const r = await m.syncMetaMessages();
+  assert.equal(r.merged, 1);
+  assert.equal(db.rows.length, 2); // yalnız c5 yeni talep
+  assert.equal(db.state.convs.c1.l, 1);
+  // kilit bırakıldı: hemen ardından gelen çalışma yapılır
+  assert.equal((await m.syncMetaMessages()).busy, undefined);
+
+  // cevaplı yeni sohbet: sorumlu yazılır; ekip kaldırınca sonraki çalışmalar geri yazmaz
+  const c5 = db.rows.find((x) => x.eventId === "meta-mesaj:c5");
+  assert.ok(c5.assignee);
+  c5.assignee = null;
+  await m.syncMetaMessages();
+  assert.equal(c5.assignee, null);
+});
+
+test("30.11 audit: a conversation list cut at the page limit continues from Meta's cursor on later runs", async () => {
+  const db = fakePrisma();
+  const page = { id: PAGE, name: "DND Cyprus" };
+  // 25'lik Messenger sayfaları: 21 sayfa (525 sohbet) → ilk çalışma 20 sayfada kesilir, kalan 1 sayfa imleçle sonra okunur
+  const all = Array.from({ length: 525 }, (_, i) => {
+    const u = { id: `p${i}`, name: `Kişi ${i}` };
+    return conv(`k${i}`, 60_000 + i * 1000, [u, page], [msg(`km${i}`, u, "Merhaba", 60_000 + i * 1000)]);
+  });
+  const base = graphFetch({ messenger: [], instagram: [] });
+  let failCursor = true; // ilk çalışmada imleçli sayfa Meta'da zaman aşımına uğrar
+  const fetch = async (url, init) => {
+    const u = new URL(String(url));
+    if (u.pathname.endsWith(`/${PAGE}/conversations`) && u.searchParams.get("platform") !== "instagram" || u.searchParams.get("cur")) {
+      if (u.searchParams.get("platform") === "instagram") return Response.json({ data: [] });
+      if (u.searchParams.get("after") === "500" && u.searchParams.get("platform") && failCursor) {
+        failCursor = false;
+        return Response.json({ error: { message: "Timeout", code: -2 } }, { status: 400 });
+      }
+      const start = Number(u.searchParams.get("after") || u.searchParams.get("cur") || 0);
+      const data = all.slice(start, start + 25);
+      const next = start + 25 < all.length ? `https://graph.facebook.com/v26.0/${PAGE}/conversations?cur=${start + 25}&after=${start + 25}` : undefined;
+      return Response.json({ data, paging: next ? { next } : {} });
+    }
+    return base(url, init);
+  };
+  const m = load({ env: { META_LEADS_TOKEN: "x" }, globals: { fetch }, prisma: db.prisma });
+  const seen = () => Object.keys(db.state.convs).length;
+  await m.syncMetaMessages();
+  // ilk 20 sayfa (500 sohbet) işlendi; kalan sayfa okunamadı ama yer imi duruyor (eskiden bu sohbetler kalıcı atlanıyordu)
+  assert.equal(db.state.backfill.messenger.after, "500");
+  assert.equal(seen(), 500);
+  await m.syncMetaMessages();
+  assert.equal(db.state.backfill.messenger, undefined);
+  assert.equal(seen(), 525);
 });

@@ -5,6 +5,7 @@
 // Anahtar yalnız ortam değişkeninden okunur, asla loglanmaz; anahtar yoksa hiçbir şey yapılmaz. Hata formun sonucunu bozmaz.
 
 import { SITE_URL } from "./seo";
+import { waNumber } from "./lead-status";
 
 export type LeadEmailInput = {
   name: string;
@@ -77,7 +78,8 @@ export function leadEmailSubject(v: LeadEmailInput) {
 
 export function leadEmailHtml(v: LeadEmailInput) {
   const when = cyprusTime(v.receivedAt || new Date());
-  const digits = (v.phone || "").replace(/\D/g, "");
+  // uluslararası biçim (05xx… → 905xx…): "tel:+0533…" ve "wa.me/0533…" geçersiz numaraydı (30.11); panelle aynı kural
+  const digits = waNumber(v.phone);
   const rows: [string, string][] = [
     ["Ad soyad", v.name],
     ["Telefon", v.phone || ""],

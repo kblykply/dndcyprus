@@ -5,6 +5,8 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { clarityConfigured, cyprusDay } from "@/lib/clarity";
 import { syncClarity } from "@/lib/clarity-sync";
+import { prisma } from "@/lib/prisma";
+import { acquireSyncLock, releaseSyncLock } from "@/lib/sync-lock";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +26,11 @@ export async function GET(req: NextRequest) {
   lastRun = Date.now();
   // 06:00 Kıbrıs'ta çekilen son 24 saatin çoğu önceki güne ait → o günün tarihiyle saklanır
   const day = cyprusDay(new Date(Date.now() - 12 * 3600 * 1000));
+  // Clarity günde 10 istek verir: bellekteki sınır sunucu kopyası başına olduğu için tekrar çağrılar hakkı bitirebiliyordu (30.11);
+  // o günün kaydı son 6 saatte alındıysa ya da başka çalışma sürüyorsa atlanır
+  const last = await prisma.claritySnapshot.findFirst({ where: { day }, orderBy: { fetchedAt: "desc" }, select: { fetchedAt: true } }).catch(() => null);
+  if (last && Date.now() - last.fetchedAt.getTime() < 6 * 3600 * 1000) return NextResponse.json({ ok: true, skipped: "recent" });
+  if (!(await acquireSyncLock("clarity", 120_000))) return NextResponse.json({ ok: true, skipped: "busy" });
   try {
     const r = await syncClarity(day);
     if (!r.saved.length) lastRun = 0;
@@ -33,5 +40,7 @@ export async function GET(req: NextRequest) {
     console.error("CLARITY_SYNC_ERROR", { code: e?.code, name: e?.name });
     lastRun = 0;
     return NextResponse.json({ error: "Server error" }, { status: 500 });
+  } finally {
+    await releaseSyncLock("clarity");
   }
 }

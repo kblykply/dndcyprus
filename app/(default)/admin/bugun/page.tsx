@@ -6,7 +6,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ArrowRight, CalendarDays, MessageCircle, Phone, PhoneOff, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_SESSION_COOKIE, readAdminSession, verifyAdminSession } from "@/lib/admin-session";
+import { ADMIN_SESSION_COOKIE, readAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { cyprusMonthStart, isSalesLead, statusInfo, telHref, waNumber } from "@/lib/lead-status";
 import { dueFollowUps, followUpLabel } from "@/lib/lead-followup";
 import { loadLiveMsgState } from "@/lib/meta-messages";
@@ -76,7 +77,7 @@ function AgendaRow({ it, pageId, className = "" }: { it: AgendaItem; pageId: str
 
 export default async function TodayPage() {
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/bugun");
+  await ensurePanelSession(store, "/admin/login?next=/admin/bugun");
   const now = new Date();
 
   const [rows, msgState] = await Promise.all([

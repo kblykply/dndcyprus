@@ -4,7 +4,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { CONTENT_LOCALES } from "@/lib/content/core";
 import { COLLECTIONS, isCollectionKey, listItems } from "@/lib/content/admin";
 import ItemForm from "../../../ItemForm";
@@ -16,7 +16,7 @@ export default async function ItemPage({ params }: { params: Promise<{ col: stri
   const { col, key: rawKey } = await params;
   const key = decodeURIComponent(rawKey);
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect(`/admin/login?next=/admin/icerik/liste/${col}`);
+  await ensurePanelSession(store, `/admin/login?next=/admin/icerik/liste/${col}`);
   if (!isCollectionKey(col)) notFound();
   const def = COLLECTIONS[col];
   const isNew = key === "yeni";

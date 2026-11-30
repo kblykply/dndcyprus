@@ -23,6 +23,8 @@ export type PanelUser = {
   invite?: { h: string; exp: string };
   createdAt: string;
   lastLoginAt?: string;
+  /** bu andan önce açılan oturumlar geçersiz (şifre değişti / giriş kapatıldı) */
+  sessionsFrom?: string;
 };
 
 export const ROLE_LABEL: Record<PanelRole, string> = { admin: "Yönetici", satis: "Satış (mesaj / arama)" };
@@ -113,7 +115,7 @@ export async function authenticatePanelUser(username: string, password: string) 
  * kapatılan kişi bu denetim olmadan oturum bitene kadar müşteri bilgilerini görmeye devam ediyordu (30.11 denetimi).
  * Veritabanına ulaşılamazsa true: geçici bir kesinti herkesi oturumdan atmasın (sayfalar zaten veri okuyamaz).
  */
-export async function panelUserStillValid(user: string, role: PanelRole) {
+export async function panelUserStillValid(user: string, role: PanelRole, issuedAt?: number) {
   let row;
   try {
     row = await prisma.syncState.findUnique({ where: { key: PANEL_USERS_KEY } });
@@ -122,7 +124,15 @@ export async function panelUserStillValid(user: string, role: PanelRole) {
   }
   const list = (row?.data as { users?: PanelUser[] } | null)?.users;
   const u = Array.isArray(list) ? list.find((x) => x.user === user) : undefined;
-  return !!u && u.active && u.role === role;
+  if (!u || !u.active || u.role !== role) return false;
+  // hesap açılmadan (silinip aynı adla yeniden açıldıysa) ya da şifre değişmeden / giriş kapatılmadan önceki oturum geçersiz
+  if (issuedAt !== undefined) {
+    for (const t of [u.createdAt, u.sessionsFrom]) {
+      const ms = t ? Date.parse(t) : NaN;
+      if (Number.isFinite(ms) && issuedAt < ms) return false;
+    }
+  }
+  return true;
 }
 
 /* ---------------- Davet bağlantısı: kişi şifresini kendisi belirler ---------------- */
@@ -162,6 +172,7 @@ export async function setPasswordByInvite(username: string, token: string, pw: s
     if (!now || !inviteValid(now, token)) return false;
     now.hash = hash;
     delete now.invite;
+    now.sessionsFrom = new Date().toISOString(); // eski şifreyle açılmış oturumlar düşer
     return true;
   });
   if (!ok) return { ok: false, error: "Bağlantı geçersiz ya da süresi dolmuş. Yöneticiden yeni bağlantı isteyin." };

@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Activity, Clock3, Eye, MousePointerClick, Radio, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { CHANNEL_TR, DEVICE_TR, EVENT_TR, ga4Configured, ga4PropertyId, ga4Range, ga4Report, ga4ServiceEmail, ga4TimeKey, type Ga4Report, type Ga4Result } from "@/lib/ga4";
 import { inRange, overviewPeriod, periodBuckets } from "@/lib/lead-stats";
 import { AreaChart, BarList, ChartCard, Donut, Empty } from "../charts";
@@ -83,7 +83,7 @@ function Setup({ denied = false }: { denied?: boolean }) {
 
 export default async function TrafficPage(props: { searchParams?: Promise<{ donem?: string }> } = {}) {
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/trafik");
+  await ensurePanelSession(store, "/admin/login?next=/admin/trafik");
   const sp = (await props.searchParams) ?? {};
   const period = overviewPeriod(sp.donem);
   const periodLabel = { "30g": "son 30 gün", "90g": "son 90 gün", "12a": "son 12 ay", tumu: "tüm zamanlar" }[period];

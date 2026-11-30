@@ -10,18 +10,30 @@ function fakePrisma(existing = []) {
   const rows = existing.map((r, i) => ({ id: i + 1, email: "", phone: null, eventId: null, ...r }));
   const notes = [];
   let state = null;
+  const locks = new Map();
   const match = (r, where) => {
     if (where.eventId) return r.eventId === where.eventId;
     if (where.OR) return where.OR.some((c) => (c.email ? r.email.toLowerCase() === c.email.equals.toLowerCase() : c.phone ? String(r.phone || "").endsWith(c.phone.endsWith) : false));
     return true;
   };
   return {
-    rows, notes, get state() { return state; },
+    rows, notes, locks, get state() { return state; },
     prisma: {
       syncState: {
         findUnique: async () => (state ? { key: "meta-leads", data: state } : null),
         upsert: async ({ create }) => { state = J(create.data); return {}; },
+        // eşitleme kilidi (lib/sync-lock): satır yoksa create, varsa süresi dolmuşsa updateMany
+        create: async ({ data }) => { if (locks.has(data.key)) throw new Error("unique"); locks.set(data.key, new Date()); return {}; },
+        updateMany: async ({ where, data }) => {
+          const at = locks.get(where.key);
+          if (at === undefined || (where.updatedAt && !(at < where.updatedAt.lt))) return { count: 0 };
+          locks.set(where.key, data.updatedAt ?? new Date());
+          return { count: 1 };
+        },
       },
+      // samePersonCandidates: e-posta ya da telefonun yalnız rakamlarıyla son 9 hane
+      $queryRaw: async (_sql, mail, like) =>
+        rows.filter((r) => String(r.email || "").toLowerCase() === mail || (like !== "x" && String(r.phone || "").replace(/\D/g, "").endsWith(like.slice(1)))).slice(0, 5),
       contactMessage: {
         findFirst: async ({ where }) => rows.find((r) => match(r, where)) ?? null,
         findMany: async ({ where }) => (where.OR.length ? rows.filter((r) => match(r, where)) : []),

@@ -13,7 +13,7 @@ import { clarityConfigured } from "@/lib/clarity";
 import { loadMetaSyncState, metaLeadsConfigured } from "@/lib/meta-leads";
 import { loadLiveMsgState } from "@/lib/meta-messages";
 import { dueFollowUps, followUpLabel, followUpState } from "@/lib/lead-followup";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ensurePanelSession } from "@/lib/admin-auth";
 import { LEAD_STATUSES, cyprusDateTime, sourceGroup, statusInfo, isSalesLead } from "@/lib/lead-status";
 import { bucketCounts, changePct, groupLeads, inRange, isQualified, overviewPeriod, periodBuckets, sourceColor } from "@/lib/lead-stats";
 import { AreaChart, BarList, ChartCard, Donut, ProjectBreakdown } from "../charts";
@@ -54,7 +54,7 @@ function Change({ pct }: { pct: number | null }) {
 
 export default async function OverviewPage(props: { searchParams?: Promise<{ donem?: string }> } = {}) {
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/genel");
+  await ensurePanelSession(store, "/admin/login?next=/admin/genel");
   const sp = (await props.searchParams) ?? {};
   const period = overviewPeriod(sp.donem);
   const now = new Date();
