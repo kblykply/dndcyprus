@@ -240,3 +240,22 @@ test("unanswered conversations behind the score count, newest first, last hour e
   assert.deepEqual(JSON.parse(JSON.stringify(list.map((x) => x.id))), ["a", "b"]);
   assert.equal(r.responderScore(convs, now, 7).stats.neverAnswered, list.length);
 });
+
+test("score balance: a few night messages in a short period lean on the responder's own 90-day level", () => {
+  const r = loadTypeScript("lib/responder-score.ts");
+  const H = 3600_000;
+  const D = 24 * H;
+  const now = Date.parse("2026-11-30T10:00:00Z");
+  const night = (daysAgo) => Date.parse("2026-11-29T23:00:00Z") - daysAgo * D; // 01:00 Kıbrıs
+  const convs = {};
+  for (let i = 0; i < 20; i++) convs["eski" + i] = { l: i + 1, t: 1, f: night(20 + i), r: H, a: night(20 + i) + H };
+  convs.yeni1 = { l: 100, t: 1, f: night(2), r: H, a: night(2) + H }; // 02:00 cevap: zamanında
+  convs.yeni2 = { l: 101, t: 1, f: night(1), r: 12 * H, a: night(1) + 12 * H }; // 13:00 cevap: geç
+  const week = r.responderScore(convs, now, 7);
+  const gece = week.parts.find((p) => p.key === "gece");
+  // ham: %50 → 10 puan; 90 gün: 21/22 → 19,09; denge: (2×10 + 10×19,09) / 12 ≈ 17,6
+  assert.equal(gece.balanced, true);
+  assert.ok(Math.abs(gece.points - 17.6) < 0.1, String(gece.points));
+  const all = r.responderScore(convs, now, 90);
+  assert.equal(all.parts.find((p) => p.key === "gece").balanced, undefined);
+});

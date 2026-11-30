@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { statusInfo } from "@/lib/lead-status";
 import { loadLiveMsgState } from "@/lib/meta-messages";
 import { MSG_RESPONDER } from "@/lib/meta-msg-view";
-import { TARGET_MS, WEIGHTS, durationText, isNight, responderScore, unansweredConvs, weeklyTrend, type WeekPoint } from "@/lib/responder-score";
+import { BALANCE_K, BASE_DAYS, TARGET_MS, WEIGHTS, durationText, isNight, responderScore, unansweredConvs, weeklyTrend, type WeekPoint } from "@/lib/responder-score";
 
 export const dynamic = "force-dynamic";
 
@@ -138,7 +138,7 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
   const sp = (await props.searchParams) ?? {};
   const days = Number(PERIODS.find((p) => p.key === sp.donem)?.key ?? "30");
   const now = Date.now();
-  // silinen taleplerin sohbetleri hesaba girmez
+  // silinen ve "Satış dışı" taleplerin sohbetleri hesaba girmez
   const state = await loadLiveMsgState();
   const convs = state?.convs ?? {};
   const res = responderScore(convs, now, days);
@@ -223,7 +223,13 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
                       {p.hint}
-                      {p.noData ? " Bu dönemde veri yok: tam puan sayıldı." : ""}
+                      {p.noData
+                        ? p.balanced
+                          ? " Bu dönemde sohbet yok: son 90 günlük düzeyden sayıldı."
+                          : " Bu dönemde veri yok: tam puan sayıldı."
+                        : p.balanced
+                          ? ` Az sohbet (${p.n}): puan son 90 günlük kendi düzeyiyle dengelendi.`
+                          : ""}
                     </p>
                   </li>
                 ))}
@@ -318,7 +324,9 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
       <p className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-4 text-[13px] leading-relaxed text-slate-500">
         Hesaplama: gündüz yanıt hızı {WEIGHTS.hiz} + 1 saat içinde yanıt oranı {WEIGHTS.saat} + mesai dışı mesajlara sabah 10:00&apos;a kadar yanıt{" "}
         {WEIGHTS.gece} + yanıtsız bırakmama {WEIGHTS.cevapsiz} = 100. Medyan, yanıt sürelerinin tam ortasıdır: yanıtların yarısı bu süreden kısa, yarısı
-        uzundur (tek tük çok geç yanıtlar ortalamayı bozmasın diye). Sayfanın 20 saniye içinde verdiği otomatik yanıtlar (anında yanıt, mesai dışı
+        uzundur (tek tük çok geç yanıtlar ortalamayı bozmasın diye). Silinen ve &quot;Satış dışı&quot; işaretli taleplerin sohbetleri hesaba girmez. Puan gelen sohbet sayısına bağlı değildir; az sohbetli dönemlerde her
+        bölüm kişinin son {BASE_DAYS} günlük kendi düzeyiyle {BALANCE_K} sohbet ağırlığında dengelenir, böylece birkaç sohbetteki tek bir geç cevap
+        puanı sarsmaz; sohbet arttıkça dönemin kendi sonucu belirleyici olur. Sayfanın 20 saniye içinde verdiği otomatik yanıtlar (anında yanıt, mesai dışı
         mesajı) yanıt sayılmaz; son 1 saatte gelen sohbetler henüz puana girmez. Instagram mesajları Meta tarafındaki sorun giderilince hesaba katılır.
       </p>
     </div>

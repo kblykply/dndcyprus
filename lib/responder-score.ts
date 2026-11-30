@@ -11,7 +11,27 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const TZ = "Asia/Famagusta";
 
-export type ScorePart = { key: string; label: string; max: number; points: number; value: string; hint: string; noData?: boolean };
+export type ScorePart = {
+  key: string;
+  label: string;
+  max: number;
+  points: number;
+  value: string;
+  hint: string;
+  noData?: boolean;
+  /** bu bölümün dayandığı sohbet sayısı */
+  n?: number;
+  /** az sohbet: puan kişinin 90 günlük düzeyiyle dengelendi */
+  balanced?: boolean;
+};
+
+/**
+ * Az sohbete karşı denge (30.11 kullanıcı: "mesaj sayısını cevaplayan etkileyemez, önemli olan onun performansı"): her bölümün
+ * puanı, kişinin son 90 günlük aynı bölüm puanıyla BALANCE_K sohbet ağırlığında harmanlanır. 4 gece mesajında tek geç cevap
+ * 5 puan oynatmasın; sohbet arttıkça dönemin kendi sonucu belirleyici olur. Sohbet yoksa bölüm 90 günlük düzeyden sayılır.
+ */
+export const BALANCE_K = 10;
+export const BASE_DAYS = 90;
 
 /** Puan ağırlıkları (toplam 100) */
 export const WEIGHTS = { hiz: 40, saat: 25, gece: 20, cevapsiz: 15 } as const;
@@ -81,15 +101,14 @@ export function grade(score: number) {
   return { label: "Yetersiz", tone: "rose" };
 }
 
-/**
- * Dönemde ilk mesajı gelen sohbetler (son 1 saat hariç: yanıtı henüz beklenen sohbet puanı düşürmesin).
- * Puan: gündüz yanıt hızı 40 + gündüz 1 saat içinde yanıt 25 + gece mesajlarına sabah 10:00'a kadar yanıt 20 + yanıtsız
- * bırakmama 15.
- */
-/** Dönemde ilk mesajı gelen sohbet mi (son 1 saat hariç) */
+/** Dönemde ilk mesajı gelen sohbet mi (son 1 saat hariç: yanıtı henüz beklenen sohbet puanı düşürmesin) */
 const inPeriod = (c: ConvMemo, now: number, days: number) => typeof c.f === "number" && c.f >= now - days * DAY && c.f <= now - HOUR;
 
-export function responderScore(convs: Record<string, ConvMemo>, now: number, days = 30) {
+/**
+ * Dönemin ham puanı. Puan: gündüz yanıt hızı 40 + gündüz 1 saat içinde yanıt 25 + gece mesajlarına sabah 10:00'a kadar
+ * yanıt 20 + yanıtsız bırakmama 15. Hepsi oran / medyan: gelen sohbet sayısı puanı tek başına değiştirmez.
+ */
+function rawScore(convs: Record<string, ConvMemo>, now: number, days: number) {
   const list = Object.values(convs).filter((c) => inPeriod(c, now, days));
   const day = list.filter((c) => !isNight(c.f!));
   const night = list.filter((c) => isNight(c.f!));
@@ -109,6 +128,7 @@ export function responderScore(convs: Record<string, ConvMemo>, now: number, day
       value: dayMedian === null ? "—" : `medyan ${durationText(dayMedian)}`,
       hint: "08:00–23:00 arasında gelen mesajlara medyan ilk yanıt süresi (yanıtların yarısı bu sürenin altında). 5 dakika ve altı tam puan.",
       noData: dayMedian === null,
+      n: day.filter(answered).length,
     },
     {
       key: "saat",
@@ -118,6 +138,7 @@ export function responderScore(convs: Record<string, ConvMemo>, now: number, day
       value: dayWithinHour === null ? "—" : pct(dayWithinHour),
       hint: "Gündüz gelen sohbetlerden ilk 1 saat içinde yanıtlananların oranı.",
       noData: dayWithinHour === null,
+      n: day.length,
     },
     {
       key: "gece",
@@ -127,6 +148,7 @@ export function responderScore(convs: Record<string, ConvMemo>, now: number, day
       value: nightOnTime === null ? "—" : `${pct(nightOnTime)} · ${night.length} sohbet`,
       hint: "23:00–08:00 arasında gelen mesajlardan ertesi sabah 10:00'a kadar yanıtlananların oranı (mesai dışı; hız puanına katılmaz).",
       noData: nightOnTime === null,
+      n: night.length,
     },
     {
       key: "cevapsiz",
@@ -136,13 +158,11 @@ export function responderScore(convs: Record<string, ConvMemo>, now: number, day
       value: list.length ? `${neverAnswered} yanıtsız / ${list.length}` : "—",
       hint: "Hiç yanıt verilmeyen sohbetlerin oranı düştükçe puan artar.",
       noData: !list.length,
+      n: list.length,
     },
   ];
-  const score = Math.round(parts.reduce((s, p) => s + p.points, 0));
   return {
-    score,
-    grade: grade(score),
-    parts: parts.map((p) => ({ ...p, points: Math.round(p.points * 10) / 10 })),
+    parts,
     stats: {
       conversations: list.length,
       answered: list.filter(answered).length,
@@ -152,6 +172,25 @@ export function responderScore(convs: Record<string, ConvMemo>, now: number, day
       dayWithinHour,
       neverAnswered,
     },
+  };
+}
+
+/** Puan: dönemin ham sonucu, az sohbetli bölümlerde kişinin 90 günlük düzeyiyle dengelenmiş (bkz. BALANCE_K) */
+export function responderScore(convs: Record<string, ConvMemo>, now: number, days = 30) {
+  const raw = rawScore(convs, now, days);
+  const base = days < BASE_DAYS ? rawScore(convs, now, BASE_DAYS) : null;
+  const parts: ScorePart[] = raw.parts.map((p) => {
+    const b = base?.parts.find((x) => x.key === p.key);
+    if (!b || b.noData) return p;
+    const n = p.n ?? 0;
+    return { ...p, points: (n * p.points + BALANCE_K * b.points) / (n + BALANCE_K), balanced: n < BALANCE_K };
+  });
+  const score = Math.round(parts.reduce((s, p) => s + p.points, 0));
+  return {
+    score,
+    grade: grade(score),
+    parts: parts.map((p) => ({ ...p, points: Math.round(p.points * 10) / 10 })),
+    stats: raw.stats,
   };
 }
 
