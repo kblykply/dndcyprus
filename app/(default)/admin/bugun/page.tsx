@@ -37,12 +37,12 @@ const pill = "inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13px]
 const pillPrimary = `${pill} bg-[#0d6570] text-white hover:bg-[#0a5159]`;
 const pillSoft = `${pill} bg-white text-slate-800 ring-1 ring-slate-200 hover:bg-slate-50`;
 
-function AgendaRow({ it, pageId }: { it: AgendaItem; pageId: string | null }) {
+function AgendaRow({ it, pageId, className = "" }: { it: AgendaItem; pageId: string | null; className?: string }) {
   const l = it.lead;
   const st = KIND_STYLE[it.kind];
   const wa = waNumber(l.phone);
   return (
-    <li className="rounded-2xl bg-[#f5f8f8] p-4 sm:p-5">
+    <li className={`rounded-2xl bg-[#f5f8f8] p-4 sm:p-5 ${className}`}>
       <div className="flex items-start gap-3.5">
         <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold ${st.chip}`}>{initials(l.name)}</span>
         <div className="min-w-0 flex-1">
@@ -133,9 +133,11 @@ export default async function TodayPage() {
         {thisWeek ? ` Bu hafta ${thisWeek} talep geldi.` : ""}
       </p>
 
+      {/* 30.11 kullanıcı: "her kolon aynı yükseklikte bitmeli", "sonsuza kadar aşağı kaymasın": xl'de üç sütun aynı satırda biter;
+          soldaki liste kalan yükseklikte kendi içinde kayar, orta ve sağdaki son kart sütun sonuna uzar */}
       <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
         {/* Sol: seni bekleyenler */}
-        <section aria-labelledby="bekleyen">
+        <section aria-labelledby="bekleyen" className="flex min-w-0 flex-col">
           <div className="mb-3 flex items-center justify-between">
             <h2 id="bekleyen" className="flex items-center gap-2 text-lg font-semibold text-slate-900">
               Seni bekleyenler
@@ -144,11 +146,13 @@ export default async function TodayPage() {
             <span className="text-xs text-slate-500">En eski önce</span>
           </div>
           {items.length ? (
-            <ul className="space-y-3">
-              {items.slice(0, 6).map((it) => (
-                <AgendaRow key={`${it.kind}-${it.lead.id}`} it={it} pageId={pageId} />
-              ))}
-            </ul>
+            <div className="xl:h-0 xl:min-h-[320px] xl:flex-1 xl:overflow-y-auto xl:overscroll-contain xl:pr-1">
+              <ul className="space-y-3">
+                {items.slice(0, 40).map((it, i) => (
+                  <AgendaRow key={`${it.kind}-${it.lead.id}`} it={it} pageId={pageId} className={i >= 6 ? "hidden xl:block" : ""} />
+                ))}
+              </ul>
+            </div>
           ) : (
             <p className="rounded-2xl bg-[#f5f8f8] p-6 text-sm text-slate-600">Şu an bekleyen iş yok. Yeni mesaj ya da talep gelince burada görünür.</p>
           )}
@@ -161,7 +165,7 @@ export default async function TodayPage() {
           ) : null}
 
           {noNumber.length ? (
-            <Link href="/admin/leads?mesaj=numarasiz" className="mt-6 flex items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 hover:border-[#2aa9b3]">
+            <Link href="/admin/leads?mesaj=numarasiz" className="mt-6 flex shrink-0 items-center gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 hover:border-[#2aa9b3]">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
                 <PhoneOff className="h-5 w-5" aria-hidden />
               </span>
@@ -175,7 +179,7 @@ export default async function TodayPage() {
         </section>
 
         {/* Orta: sayılar ve huni */}
-        <section className="space-y-6" aria-label="Sayılar">
+        <section className="flex min-w-0 flex-col gap-6" aria-label="Sayılar">
           <div className="grid grid-cols-2 gap-4">
             <div className="flex min-h-[150px] flex-col justify-between rounded-3xl bg-[#0d6570] p-5 text-white">
               <p className="text-[13px] font-medium text-white/80">Bu hafta gelen talep</p>
@@ -195,7 +199,7 @@ export default async function TodayPage() {
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div className="flex-1 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
             <div className="mb-5 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-slate-900">Satış hunisi</h2>
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">Son 30 gün</span>
@@ -235,7 +239,7 @@ export default async function TodayPage() {
         </section>
 
         {/* Sağ: mesajlar, hafta, ekip */}
-        <section className="space-y-6" aria-label="Takvim ve ekip">
+        <section className="flex min-w-0 flex-col gap-6" aria-label="Takvim ve ekip">
           <div className="rounded-3xl bg-[#eef5f6] p-5 sm:p-6">
             <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
               <Sparkles className="h-4 w-4 text-[#0d6570]" aria-hidden /> Mesajlara cevap
@@ -262,7 +266,7 @@ export default async function TodayPage() {
             )}
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div className={`rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 ${team.length ? "" : "flex-1"}`}>
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
                 <CalendarDays className="h-4 w-4 text-[#0d6570]" aria-hidden /> Bu hafta
@@ -301,7 +305,7 @@ export default async function TodayPage() {
           </div>
 
           {team.length ? (
-            <div>
+            <div className="flex-1 rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-slate-900">Ekip bugün</h2>
                 <Link href="/admin/leads" className="inline-flex items-center gap-1 text-[13px] font-medium text-slate-700 hover:text-[#0d6570]">

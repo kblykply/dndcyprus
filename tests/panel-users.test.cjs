@@ -107,47 +107,58 @@ test("login accepts a panel user when the database is configured and signs a sal
   assert.deepEqual(J(await s.readAdminSession(res.cookies.get("admin_session").value)), { user: "talha", name: "Talha", role: "satis" });
 });
 
-test("responder score: only what the responder controls; night messages judged by the 10:00 deadline, not by speed", () => {
+test("responder score: time counts only in working hours; off-hours messages by next working day 10:00; own-time replies earn a bonus", () => {
   const r = loadTypeScript("lib/responder-score.ts");
   const H = 3600_000;
   const MIN = 60_000;
-  // 27.11.2026 Kıbrıs (UTC+2)
+  // Kasım 2026 Kıbrıs = UTC+2; 26.11 Perşembe, 27.11 Cuma
   const at = (iso) => new Date(iso).getTime();
-  const now = at("2026-11-27T12:00:00Z");
+  const now = at("2026-11-27T12:00:00Z"); // Cuma 14:00
   assert.equal(r.speedPoints(4 * MIN), 40);
   assert.ok(Math.abs(r.speedPoints(15 * MIN) - 35.44) < 0.01);
-  assert.equal(r.speedPoints(30 * H), 0);
-  assert.equal(r.WEIGHTS.hiz + r.WEIGHTS.saat + r.WEIGHTS.gece + r.WEIGHTS.cevapsiz, 100);
-  assert.equal(r.isNight(at("2026-11-26T22:30:00Z")), true); // 00:30 Kıbrıs
-  assert.equal(r.isNight(at("2026-11-27T07:00:00Z")), false); // 09:00 Kıbrıs
-  assert.equal(new Date(r.morningDeadline(at("2026-11-26T21:30:00Z"))).toISOString(), "2026-11-27T08:00:00.000Z"); // 23:30 → ertesi 10:00
-  assert.equal(new Date(r.morningDeadline(at("2026-11-27T01:00:00Z"))).toISOString(), "2026-11-27T08:00:00.000Z"); // 03:00 → aynı gün 10:00
+  assert.equal(r.WEIGHTS.hiz + r.WEIGHTS.saat + r.WEIGHTS.sabah + r.WEIGHTS.cevapsiz, 100);
+  // mesai: hafta içi 08:30–17:30, Cumartesi 08:30–13:00, Pazar yok
+  assert.equal(r.isWorkTime(at("2026-11-26T06:00:00Z")), false); // Per 08:00
+  assert.equal(r.isWorkTime(at("2026-11-26T06:30:00Z")), true); // Per 08:30
+  assert.equal(r.isWorkTime(at("2026-11-28T10:00:00Z")), true); // Cmt 12:00
+  assert.equal(r.isWorkTime(at("2026-11-28T11:30:00Z")), false); // Cmt 13:30
+  assert.equal(r.isWorkTime(at("2026-11-29T08:00:00Z")), false); // Pazar 10:00
+  assert.equal(r.workMs(at("2026-11-26T15:20:00Z"), at("2026-11-27T06:40:00Z")), 20 * MIN); // Per 17:20 → Cuma 08:40
+  assert.equal(r.workMs(at("2026-11-27T15:00:00Z"), at("2026-11-30T07:00:00Z")), 330 * MIN); // Cuma 17:00 → Pzt 09:00
   const convs = {
-    a: { t: 0, f: at("2026-11-26T08:00:00Z"), r: 4 * MIN, l: 1 },
+    a: { t: 0, f: at("2026-11-26T08:00:00Z"), r: 4 * MIN, l: 1 }, // Per 10:00
     b: { t: 0, f: at("2026-11-26T09:00:00Z"), r: 10 * MIN, l: 2 },
     c: { t: 0, f: at("2026-11-26T10:00:00Z"), r: 2 * H, l: 3 },
-    d: { t: 0, f: at("2026-11-26T23:00:00Z"), r: 8 * H, l: 4 }, // 01:00 Kıbrıs, 09:00'da yanıt: zamanında
-    e: { t: 0, f: at("2026-11-27T00:00:00Z"), r: 10 * H, l: 5 }, // 02:00, 12:00'de yanıt: geç
+    g: { t: 0, f: at("2026-11-26T15:20:00Z"), r: 920 * MIN, l: 7 }, // 17:20 → ertesi 08:40: mesai süresi 20 dk
+    d: { t: 0, f: at("2026-11-26T23:00:00Z"), r: 8 * H, l: 4 }, // Cuma 01:00, 09:00'da yanıt: zamanında
+    e: { t: 0, f: at("2026-11-27T00:00:00Z"), r: 10 * H, l: 5 }, // Cuma 02:00, 12:00'de yanıt: geç
+    h: { t: 0, f: at("2026-11-26T18:00:00Z"), r: 30 * MIN, l: 8 }, // Per 20:00, 20:30'da kendi zamanında yanıt
     f: { t: 0, f: at("2026-11-26T12:00:00Z"), r: null, a: null, l: 6 }, // hiç yanıt yok
     yeni: { t: 0, f: now - 10 * MIN, r: null }, // son 1 saat: puana girmez
   };
   const res = J(r.responderScore(convs, now, 30));
-  assert.equal(res.stats.conversations, 6);
-  assert.equal(res.stats.night, 2);
-  assert.equal(res.stats.dayMedian, 10 * MIN);
+  assert.equal(res.stats.conversations, 8);
+  assert.equal(res.stats.offHours, 3);
+  assert.equal(res.stats.ownTimeReplies, 1);
+  assert.equal(res.stats.workMedian, 15 * MIN); // 4, 10, 20, 120 dk
   const p = Object.fromEntries(res.parts.map((x) => [x.key, x.points]));
-  assert.deepEqual(Object.keys(p), ["hiz", "saat", "gece", "cevapsiz"]); // numara alma yok
-  assert.equal(p.hiz, 37.1); // 10 dk
-  assert.equal(p.saat, 12.5); // 4 gündüz sohbetin 2'si 1 saat içinde
-  assert.equal(p.gece, 10); // 2 gecenin 1'i zamanında
-  assert.equal(p.cevapsiz, 12.5); // 6'da 1 hiç yanıtsız
-  assert.equal(res.score, 72);
-  assert.equal(res.grade.label, "İyi");
-  assert.match(res.parts[0].value, /^medyan 10 dk$/);
+  assert.deepEqual(Object.keys(p), ["hiz", "saat", "sabah", "cevapsiz", "katki"]); // numara alma yok
+  assert.equal(p.hiz, 35.4); // 15 dk
+  assert.equal(p.saat, 15); // mesaide gelen 5 sohbetin 3'ü 1 mesai saati içinde
+  assert.equal(p.sabah, 13.3); // mesai dışı gelen 3 sohbetin 2'si ertesi iş günü 10:00'a kadar
+  assert.equal(p.cevapsiz, 13.1); // 8'de 1 hiç yanıtsız
+  assert.equal(p.katki, 2); // mesai dışında bekleyen 5 sohbetin 1'ine kendi zamanında cevap
+  assert.equal(res.score, 79);
+  assert.equal(res.grade.label, "Çok iyi");
+  assert.match(res.parts[0].value, /^medyan 15 dk$/);
   const tr = J(r.weeklyTrend(convs, now, 2));
   assert.equal(tr.length, 2);
-  assert.equal(tr[1].count, 6); // son 1 saatteki sohbet sayılmaz
-  assert.equal(tr[1].withinHour, 0.5);
+  assert.equal(tr[1].count, 8); // son 1 saatteki sohbet sayılmaz
+  assert.equal(tr[1].withinHour, 0.6);
+  assert.equal(tr[1].median, 15 * MIN);
+  // toplam 100'ü geçmez
+  const best = { x: { t: 0, f: at("2026-11-26T08:00:00Z"), r: MIN, l: 1 }, y: { t: 0, f: at("2026-11-26T19:00:00Z"), r: MIN, l: 2 } };
+  assert.equal(r.responderScore(best, now, 30).score, 100);
 });
 
 test("morning waiting-messages mail lists night chats first with the customer's last message and a reply link", () => {
@@ -250,12 +261,12 @@ test("score balance: a few night messages in a short period lean on the responde
   const convs = {};
   for (let i = 0; i < 20; i++) convs["eski" + i] = { l: i + 1, t: 1, f: night(20 + i), r: H, a: night(20 + i) + H };
   convs.yeni1 = { l: 100, t: 1, f: night(2), r: H, a: night(2) + H }; // 02:00 cevap: zamanında
-  convs.yeni2 = { l: 101, t: 1, f: night(1), r: 12 * H, a: night(1) + 12 * H }; // 13:00 cevap: geç
+  convs.yeni2 = { l: 101, t: 1, f: night(0), r: 9.5 * H, a: night(0) + 9.5 * H }; // Pzt 01:00 gelip 10:30'da cevap: geç
   const week = r.responderScore(convs, now, 7);
-  const gece = week.parts.find((p) => p.key === "gece");
+  const gece = week.parts.find((p) => p.key === "sabah");
   // ham: %50 → 10 puan; 90 gün: 21/22 → 19,09; denge: (2×10 + 10×19,09) / 12 ≈ 17,6
   assert.equal(gece.balanced, true);
   assert.ok(Math.abs(gece.points - 17.6) < 0.1, String(gece.points));
   const all = r.responderScore(convs, now, 90);
-  assert.equal(all.parts.find((p) => p.key === "gece").balanced, undefined);
+  assert.equal(all.parts.find((p) => p.key === "sabah").balanced, undefined);
 });

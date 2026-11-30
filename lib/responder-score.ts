@@ -1,7 +1,9 @@
 // lib/responder-score.ts
 // Mesaj yanıt performansı (27.11.2026): Messenger / Instagram mesajlarına yanıt veren kişinin (Talha) 100 üzerinden puanı.
 // Yalnız kişinin elindeki ölçüler: numara alma çıkarıldı (müşteri numara verip vermemeye kendisi karar verir).
-// Gece (23:00–08:00 Kıbrıs) gelen mesajlar hız puanını bozmaz: onlar "sabah 10:00'a kadar yanıtlandı mı" diye ayrı ölçülür.
+// 30.11 kullanıcı: "hangi insan 08–23 mesai yapıyor, mesai 17:30'da bitiyor, adam kendi zamanında bile cevap vermiş" →
+// süreler yalnız MESAİ SAATİNDEN sayılır (hafta içi 08:30–17:30, Cumartesi 08:30–13:00, Pazar tatil). Mesai dışında gelen
+// mesajlar "ertesi iş günü 10:00'a kadar yanıtlandı mı" diye ölçülür; mesai dışında verilen cevaplar artı puan getirir.
 // Kaynak: mesaj senkronunun sohbet hafızası (f ilk müşteri mesajı, r ilk yanıt süresi, a ekibin son yanıtı).
 // Saf hesap (testli); panelde Performans sayfası kullanır.
 import type { ConvMemo } from "./meta-messages";
@@ -10,6 +12,54 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const TZ = "Asia/Famagusta";
+
+/* ---------------- Mesai saati ---------------- */
+
+/** Mesai: hafta içi 08:30–17:30, Cumartesi 08:30–13:00 (yarım gün), Pazar yok (Kıbrıs saati) */
+export const WORK_START = 8.5 * HOUR;
+export const WORK_END = 17.5 * HOUR;
+export const SAT_END = 13 * HOUR;
+/** Mesai dışı gelen mesaj için son yanıt: ertesi iş günü 10:00 = mesai başından 90 mesai dakikası */
+export const MORNING_GRACE = 10 * HOUR - WORK_START;
+export const WORK_LABEL = "hafta içi 08:30–17:30, Cumartesi 08:30–13:00";
+
+const FMT = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+
+function cyprusClock(ts: number) {
+  const p = Object.fromEntries(FMT.formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
+  return { wd: String(p.weekday), sec: Number(p.hour) * 3600 + Number(p.minute) * 60 + Number(p.second) };
+}
+
+/** Kıbrıs saatiyle o günün 00:00'ı */
+const localMidnight = (ts: number) => ts - cyprusClock(ts).sec * 1000 - (((ts % 1000) + 1000) % 1000);
+
+/** Günün mesai aralığı (Pazar: yok) */
+function workWindow(midnight: number): [number, number] | null {
+  const wd = cyprusClock(midnight + 12 * HOUR).wd;
+  if (wd === "Sun") return null;
+  return [midnight + WORK_START, midnight + (wd === "Sat" ? SAT_END : WORK_END)];
+}
+
+/** Bu an mesai saatinde mi */
+export function isWorkTime(ts: number) {
+  const w = workWindow(localMidnight(ts));
+  return !!w && ts >= w[0] && ts < w[1];
+}
+
+/** İki an arasında geçen MESAİ süresi (17:20'de gelip ertesi gün 08:40'ta yanıtlanan mesaj: 20 dk) */
+export function workMs(from: number, to: number) {
+  if (!(to > from)) return 0;
+  let total = 0;
+  let day = localMidnight(from);
+  for (let i = 0; i < 400 && day < to; i++) {
+    const w = workWindow(day);
+    if (w) total += Math.max(0, Math.min(to, w[1]) - Math.max(from, w[0]));
+    day = localMidnight(day + 36 * HOUR);
+  }
+  return total;
+}
+
+/* ---------------- Puan ---------------- */
 
 export type ScorePart = {
   key: string;
@@ -23,22 +73,25 @@ export type ScorePart = {
   n?: number;
   /** az sohbet: puan kişinin 90 günlük düzeyiyle dengelendi */
   balanced?: boolean;
+  /** artı puan: toplamı 100'ün üstüne çıkarmaz */
+  bonus?: boolean;
 };
 
 /**
  * Az sohbete karşı denge (30.11 kullanıcı: "mesaj sayısını cevaplayan etkileyemez, önemli olan onun performansı"): her bölümün
- * puanı, kişinin son 90 günlük aynı bölüm puanıyla BALANCE_K sohbet ağırlığında harmanlanır. 4 gece mesajında tek geç cevap
- * 5 puan oynatmasın; sohbet arttıkça dönemin kendi sonucu belirleyici olur. Sohbet yoksa bölüm 90 günlük düzeyden sayılır.
+ * puanı, kişinin son 90 günlük aynı bölüm puanıyla BALANCE_K sohbet ağırlığında harmanlanır. Birkaç sohbetteki tek geç cevap
+ * puanı sarsmasın; sohbet arttıkça dönemin kendi sonucu belirleyici olur. Sohbet yoksa bölüm 90 günlük düzeyden sayılır.
  */
 export const BALANCE_K = 10;
 export const BASE_DAYS = 90;
 
-/** Puan ağırlıkları (toplam 100) */
-export const WEIGHTS = { hiz: 40, saat: 25, gece: 20, cevapsiz: 15 } as const;
-/** Haftalık grafikte gösterilen hedef: gündüz medyan yanıt süresi */
+/** Puan ağırlıkları (toplam 100) + mesai dışı katkı için en çok BONUS_MAX artı puan (toplam yine 100'ü geçmez) */
+export const WEIGHTS = { hiz: 40, saat: 25, sabah: 20, cevapsiz: 15 } as const;
+export const BONUS_MAX = 10;
+/** Haftalık grafikte gösterilen hedef: mesai içi medyan yanıt süresi */
 export const TARGET_MS = 15 * MIN;
 
-/** Gündüz medyan ilk yanıt süresi → hız oranı: 5 dk %100, 15 dk %89, 30 dk %77, 1 sa %63, 3 sa %40, 12 sa %11, 24 sa+ 0 (arası logaritmik) */
+/** Medyan ilk yanıt süresi (mesai saatiyle) → hız oranı: 5 dk %100, 15 dk %89, 30 dk %77, 1 sa %63, 3 sa %40, 12 sa %11, 24 sa+ 0 */
 const SPEED_RATIO: [number, number][] = [
   [5, 1],
   [15, 0.886],
@@ -63,25 +116,6 @@ export function speedRatio(medianMs: number) {
 /** Hız puanı (0–40) */
 export const speedPoints = (medianMs: number) => speedRatio(medianMs) * WEIGHTS.hiz;
 
-function cyprusHour(ts: number) {
-  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date(ts)));
-}
-
-/** Gece: 23:00–08:00 (Kıbrıs) */
-export const isNight = (ts: number) => {
-  const h = cyprusHour(ts);
-  return h >= 23 || h < 8;
-};
-
-/** Gece gelen mesajın sabah son yanıt zamanı: o sabah (23:xx ise ertesi sabah) 10:00 Kıbrıs */
-export function morningDeadline(ts: number) {
-  const h = cyprusHour(ts);
-  const base = h >= 23 ? ts + DAY : ts;
-  const hb = cyprusHour(base);
-  const minutes = Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, minute: "2-digit" }).format(new Date(base)));
-  return base - hb * HOUR - minutes * MIN - (base % MIN) + 10 * HOUR;
-}
-
 const median = (xs: number[]) => {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -104,51 +138,65 @@ export function grade(score: number) {
 /** Dönemde ilk mesajı gelen sohbet mi (son 1 saat hariç: yanıtı henüz beklenen sohbet puanı düşürmesin) */
 const inPeriod = (c: ConvMemo, now: number, days: number) => typeof c.f === "number" && c.f >= now - days * DAY && c.f <= now - HOUR;
 
+const answered = (c: ConvMemo) => typeof c.r === "number";
+/** İlk yanıta kadar geçen mesai süresi */
+const workReply = (c: ConvMemo) => workMs(c.f!, c.f! + (c.r as number));
+/** İlk yanıt mesai dışında (kendi zamanında) mı verildi */
+const repliedOffHours = (c: ConvMemo) => answered(c) && !isWorkTime(c.f! + (c.r as number));
+
 /**
- * Dönemin ham puanı. Puan: gündüz yanıt hızı 40 + gündüz 1 saat içinde yanıt 25 + gece mesajlarına sabah 10:00'a kadar
- * yanıt 20 + yanıtsız bırakmama 15. Hepsi oran / medyan: gelen sohbet sayısı puanı tek başına değiştirmez.
+ * Dönemin ham puanı: mesai içi yanıt hızı 40 + 1 mesai saati içinde yanıt 25 + mesai dışı mesajlara ertesi iş günü 10:00'a
+ * kadar yanıt 20 + yanıtsız bırakmama 15, artı mesai dışı katkı (en çok +10). Hepsi oran / medyan: gelen sohbet sayısı puanı
+ * tek başına değiştirmez.
  */
 function rawScore(convs: Record<string, ConvMemo>, now: number, days: number) {
   const list = Object.values(convs).filter((c) => inPeriod(c, now, days));
-  const day = list.filter((c) => !isNight(c.f!));
-  const night = list.filter((c) => isNight(c.f!));
-  const answered = (c: ConvMemo) => typeof c.r === "number";
+  const work = list.filter((c) => isWorkTime(c.f!));
+  const off = list.filter((c) => !isWorkTime(c.f!));
 
-  const dayMedian = median(day.filter(answered).map((c) => c.r as number));
-  const dayWithinHour = day.length ? day.filter((c) => answered(c) && (c.r as number) <= HOUR).length / day.length : null;
-  const nightOnTime = night.length ? night.filter((c) => answered(c) && c.f! + (c.r as number) <= morningDeadline(c.f!)).length / night.length : null;
+  const workTimes = work.filter(answered).map(workReply);
+  const workMedian = median(workTimes);
+  const workWithinHour = work.length ? workTimes.filter((t) => t <= HOUR).length / work.length : null;
+  const morningOnTime = off.length ? off.filter((c) => answered(c) && workReply(c) <= MORNING_GRACE).length / off.length : null;
   const neverAnswered = list.filter((c) => !answered(c) && !c.a).length;
+  // mesai dışı katkı: müşteri mesai dışında beklerken (mesai dışında yazdı ya da mesai bitti) mesaiyi beklemeden cevap verdi mi
+  const waitedOff = list.filter((c) => {
+    const end = answered(c) ? c.f! + (c.r as number) : now;
+    return end - c.f! > workMs(c.f!, end);
+  });
+  const ownTime = waitedOff.filter(repliedOffHours);
+  const ownRatio = waitedOff.length ? ownTime.length / waitedOff.length : null;
 
   const parts: ScorePart[] = [
     {
       key: "hiz",
-      label: "Gündüz yanıt hızı",
+      label: "Mesai içi yanıt hızı",
       max: WEIGHTS.hiz,
-      points: dayMedian === null ? WEIGHTS.hiz : speedPoints(dayMedian),
-      value: dayMedian === null ? "—" : `medyan ${durationText(dayMedian)}`,
-      hint: "08:00–23:00 arasında gelen mesajlara medyan ilk yanıt süresi (yanıtların yarısı bu sürenin altında). 5 dakika ve altı tam puan.",
-      noData: dayMedian === null,
-      n: day.filter(answered).length,
+      points: workMedian === null ? WEIGHTS.hiz : speedPoints(workMedian),
+      value: workMedian === null ? "—" : `medyan ${durationText(workMedian)}`,
+      hint: "Mesai saatinde gelen mesajlara medyan ilk yanıt süresi; süre yalnız mesai saatinden sayılır (17:20'de gelip ertesi sabah 08:40'ta yanıtlanan mesaj 20 dk). 5 dakika ve altı tam puan.",
+      noData: workMedian === null,
+      n: workTimes.length,
     },
     {
       key: "saat",
-      label: "1 saat içinde yanıt oranı",
+      label: "1 mesai saati içinde yanıt",
       max: WEIGHTS.saat,
-      points: dayWithinHour === null ? WEIGHTS.saat : dayWithinHour * WEIGHTS.saat,
-      value: dayWithinHour === null ? "—" : pct(dayWithinHour),
-      hint: "Gündüz gelen sohbetlerden ilk 1 saat içinde yanıtlananların oranı.",
-      noData: dayWithinHour === null,
-      n: day.length,
+      points: workWithinHour === null ? WEIGHTS.saat : workWithinHour * WEIGHTS.saat,
+      value: workWithinHour === null ? "—" : pct(workWithinHour),
+      hint: "Mesai saatinde gelen sohbetlerden 1 mesai saati içinde yanıtlananların oranı.",
+      noData: workWithinHour === null,
+      n: work.length,
     },
     {
-      key: "gece",
-      label: "Gece mesajlarına sabah yanıtı",
-      max: WEIGHTS.gece,
-      points: nightOnTime === null ? WEIGHTS.gece : nightOnTime * WEIGHTS.gece,
-      value: nightOnTime === null ? "—" : `${pct(nightOnTime)} · ${night.length} sohbet`,
-      hint: "23:00–08:00 arasında gelen mesajlardan ertesi sabah 10:00'a kadar yanıtlananların oranı (mesai dışı; hız puanına katılmaz).",
-      noData: nightOnTime === null,
-      n: night.length,
+      key: "sabah",
+      label: "Mesai dışı mesajlara sabah yanıtı",
+      max: WEIGHTS.sabah,
+      points: morningOnTime === null ? WEIGHTS.sabah : morningOnTime * WEIGHTS.sabah,
+      value: morningOnTime === null ? "—" : `${pct(morningOnTime)} · ${off.length} sohbet`,
+      hint: "Mesai dışında (hafta içi 17:30 sonrası ve 08:30 öncesi, Cumartesi 13:00 sonrası, Pazar) gelen mesajlardan ertesi iş günü 10:00'a kadar yanıtlananların oranı. Kendi zamanında verilen cevap zamanında sayılır.",
+      noData: morningOnTime === null,
+      n: off.length,
     },
     {
       key: "cevapsiz",
@@ -160,16 +208,28 @@ function rawScore(convs: Record<string, ConvMemo>, now: number, days: number) {
       noData: !list.length,
       n: list.length,
     },
+    {
+      key: "katki",
+      label: "Mesai dışı katkı (artı puan)",
+      max: BONUS_MAX,
+      points: ownRatio === null ? 0 : ownRatio * BONUS_MAX,
+      value: ownRatio === null ? "—" : `${ownTime.length} cevap · ${pct(ownRatio)}`,
+      hint: "Müşteri mesai dışında beklerken mesaiyi beklemeden, kendi zamanında cevap verdiği sohbetlerin oranı. Artı puandır; toplam 100'ü geçmez.",
+      noData: ownRatio === null,
+      n: waitedOff.length,
+      bonus: true,
+    },
   ];
   return {
     parts,
     stats: {
       conversations: list.length,
       answered: list.filter(answered).length,
-      night: night.length,
-      dayMedian,
+      offHours: off.length,
+      ownTimeReplies: list.filter(repliedOffHours).length,
+      workMedian,
       allMedian: median(list.filter(answered).map((c) => c.r as number)),
-      dayWithinHour,
+      workWithinHour,
       neverAnswered,
     },
   };
@@ -185,7 +245,8 @@ export function responderScore(convs: Record<string, ConvMemo>, now: number, day
     const n = p.n ?? 0;
     return { ...p, points: (n * p.points + BALANCE_K * b.points) / (n + BALANCE_K), balanced: n < BALANCE_K };
   });
-  const score = Math.round(parts.reduce((s, p) => s + p.points, 0));
+  const sum = parts.reduce((s, p) => s + p.points, 0);
+  const score = Math.min(100, Math.round(sum));
   return {
     score,
     grade: grade(score),
@@ -204,7 +265,7 @@ export function unansweredConvs(convs: Record<string, ConvMemo>, now: number, da
 
 export type WeekPoint = { from: number; count: number; median: number | null; withinHour: number | null };
 
-/** Haftalık eğilim: son N haftada gelen sohbet sayısı, gündüz medyan ilk yanıt süresi ve 1 saat içinde yanıt oranı (eski önce) */
+/** Haftalık eğilim: son N haftada gelen sohbet sayısı, mesai içi medyan ilk yanıt süresi (mesai saatiyle) ve 1 mesai saati içinde yanıt oranı (eski önce) */
 export function weeklyTrend(convs: Record<string, ConvMemo>, now: number, weeks = 8): WeekPoint[] {
   const out: WeekPoint[] = [];
   for (let w = weeks - 1; w >= 0; w--) {
@@ -212,13 +273,13 @@ export function weeklyTrend(convs: Record<string, ConvMemo>, now: number, weeks 
     const from = to - 7 * DAY;
     // son 1 saatte gelenler henüz sayılmaz (puandaki gibi)
     const list = Object.values(convs).filter((c) => typeof c.f === "number" && c.f >= from && c.f < Math.min(to, now - HOUR));
-    const day = list.filter((c) => !isNight(c.f!));
-    const times = day.filter((c) => typeof c.r === "number").map((c) => c.r as number);
+    const work = list.filter((c) => isWorkTime(c.f!));
+    const times = work.filter(answered).map(workReply);
     out.push({
       from,
       count: list.length,
       median: median(times),
-      withinHour: day.length ? day.filter((c) => typeof c.r === "number" && (c.r as number) <= HOUR).length / day.length : null,
+      withinHour: work.length ? times.filter((t) => t <= HOUR).length / work.length : null,
     });
   }
   return out;

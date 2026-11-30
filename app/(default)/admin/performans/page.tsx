@@ -2,13 +2,13 @@
 // Performans (27.11.2026): Messenger / Instagram mesajlarına yanıt veren kişinin (Talha) 100 üzerinden puanı, dökümü ve haftalık
 // eğilimi. Yalnız yönetici. Hesap lib/responder-score.ts; veri mesaj senkronunun sohbet hafızası.
 import Link from "next/link";
-import { CircleSlash, Clock3, Gauge, Moon, Timer, TrendingUp } from "lucide-react";
+import { CircleSlash, Clock3, Gauge, HeartHandshake, Timer, TrendingUp } from "lucide-react";
 import { requireRole } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { statusInfo } from "@/lib/lead-status";
 import { loadLiveMsgState } from "@/lib/meta-messages";
 import { MSG_RESPONDER } from "@/lib/meta-msg-view";
-import { BALANCE_K, BASE_DAYS, TARGET_MS, WEIGHTS, durationText, isNight, responderScore, unansweredConvs, weeklyTrend, type WeekPoint } from "@/lib/responder-score";
+import { BALANCE_K, BASE_DAYS, BONUS_MAX, TARGET_MS, WEIGHTS, WORK_LABEL, durationText, isWorkTime, responderScore, unansweredConvs, weeklyTrend, type WeekPoint } from "@/lib/responder-score";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ const dur = (ms: number | null) => (ms === null ? "—" : durationText(ms));
 /** Bu kadar az sohbetli hafta grafikte "az veri" sayılır (çizgiye katılmaz) */
 const MIN_WEEK = 10;
 
-/** Haftalık grafik: çizgi gündüz medyan ilk yanıt süresi, kesik çizgi hedef; sohbet sayısı alt etikette (kütüphanesiz SVG) */
+/** Haftalık grafik: çizgi mesai içi medyan ilk yanıt süresi (mesai saatiyle), kesik çizgi hedef; sohbet sayısı alt etikette (kütüphanesiz SVG) */
 function WeeklyChart({ weeks }: { weeks: WeekPoint[] }) {
   const W = 900;
   const H = 320;
@@ -198,7 +198,7 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
                 {res.grade.label}
               </p>
               <p className="mt-1 text-[13px] text-slate-600">
-                {res.stats.conversations} sohbet · {res.stats.answered} yanıtlandı · {res.stats.night} mesai dışı
+                {res.stats.conversations} sohbet · {res.stats.answered} yanıtlandı · {res.stats.offHours} mesai dışında geldi
               </p>
             </section>
 
@@ -213,17 +213,20 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
                       <span className="font-medium text-slate-800">{p.label}</span>
                       <span className="whitespace-nowrap">
                         <span className="mr-2 text-xs text-slate-500">{p.value}</span>
-                        <span className="font-semibold text-slate-900">
+                        <span className={`font-semibold ${p.bonus ? "text-amber-700" : "text-slate-900"}`}>
+                          {p.bonus ? "+" : ""}
                           {String(p.points).replace(".", ",")} / {p.max}
                         </span>
                       </span>
                     </div>
                     <div className="mt-1.5 h-2.5 rounded-full bg-slate-100">
-                      <div className="h-2.5 rounded-full bg-[#2aa9b3]" style={{ width: `${(p.points / p.max) * 100}%` }} />
+                      <div className={`h-2.5 rounded-full ${p.bonus ? "bg-amber-400" : "bg-[#2aa9b3]"}`} style={{ width: `${Math.min(100, (p.points / p.max) * 100)}%` }} />
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
                       {p.hint}
-                      {p.noData
+                      {p.noData && p.bonus
+                        ? " Bu dönemde mesai dışında bekleyen sohbet yok."
+                        : p.noData
                         ? p.balanced
                           ? " Bu dönemde sohbet yok: son 90 günlük düzeyden sayıldı."
                           : " Bu dönemde veri yok: tam puan sayıldı."
@@ -239,9 +242,9 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
-              { icon: Timer, label: "Gündüz medyan yanıt", value: dur(res.stats.dayMedian), sub: "08:00–23:00 · yanıtların yarısı bu sürenin altında" },
-              { icon: Clock3, label: "1 saat içinde yanıt", value: res.stats.dayWithinHour === null ? "—" : `%${Math.round(res.stats.dayWithinHour * 100)}`, sub: "gündüz gelen sohbetler" },
-              { icon: Moon, label: "Mesai dışı gelen", value: String(res.stats.night), sub: "23:00–08:00 arası ilk mesaj" },
+              { icon: Timer, label: "Mesai içi medyan yanıt", value: dur(res.stats.workMedian), sub: "yalnız mesai saati sayılır · yanıtların yarısı bu sürenin altında" },
+              { icon: Clock3, label: "1 mesai saati içinde", value: res.stats.workWithinHour === null ? "—" : `%${Math.round(res.stats.workWithinHour * 100)}`, sub: "mesai saatinde gelen sohbetler" },
+              { icon: HeartHandshake, label: "Mesai dışında verdiği cevap", value: String(res.stats.ownTimeReplies), sub: "17:30 sonrası, sabah erken ve hafta sonu yazdığı ilk cevaplar" },
               { icon: CircleSlash, label: "Yanıtsız sohbet", value: `${res.stats.neverAnswered} / ${res.stats.conversations}`, sub: "hiç yanıt verilmeyen" },
             ].map((k) => (
               <div key={k.label} className="rounded-3xl border border-slate-200 bg-white p-5">
@@ -260,7 +263,7 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
                 <CircleSlash className="h-5 w-5 text-[#0d6570]" aria-hidden /> Yanıtsız sohbetler ({missed.length})
               </h2>
               <p className="mt-1 text-xs text-slate-500">Bu dönemde ekipten hiç yazılı cevap almayan sohbetler; en yenisi üstte. Talebi açıp durumuna bakabilirsiniz.</p>
-              <ul className="mt-4 divide-y divide-slate-100">
+              <ul className="mt-4 max-h-[360px] divide-y divide-slate-100 overflow-y-auto overscroll-contain pr-1">
                 {missed.slice(0, 30).map((m) => {
                   const lead = m.l ? leadOf.get(m.l) : undefined;
                   const st = lead ? statusInfo(lead.status) : null;
@@ -276,7 +279,7 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
                         )}
                         <span className="ml-2 text-xs text-slate-500">
                           {m.c === "i" ? "Instagram" : "Messenger"} · ilk mesaj {when(m.f)}
-                          {isNight(m.f) ? " · mesai dışı" : ""}
+                          {isWorkTime(m.f) ? "" : " · mesai dışı"}
                         </span>
                       </span>
                       {st ? (
@@ -303,7 +306,7 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
               </div>
               <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
                 <li className="flex items-center gap-1.5">
-                  <span className="h-[3px] w-5 rounded bg-[#0d6570]" /> Gündüz medyan yanıt süresi
+                  <span className="h-[3px] w-5 rounded bg-[#0d6570]" /> Mesai içi medyan yanıt (mesai saatiyle)
                 </li>
                 <li className="flex items-center gap-1.5">
                   <span className="w-5 border-t-2 border-dashed border-[#f47a20]" /> Hedef {Math.round(TARGET_MS / MIN)} dk
@@ -314,7 +317,7 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
               <WeeklyChart weeks={trend} />
             </div>
             <p className="mt-2 text-xs text-slate-500">
-              Haftanın altında: gelen sohbet ve gündüz ilk 1 saat içinde yanıtlananların oranı. {MIN_WEEK} sohbetten az olan haftalar &quot;az veri&quot;
+              Haftanın altında: gelen sohbet ve mesai saatinde gelenlerden 1 mesai saati içinde yanıtlananların oranı. {MIN_WEEK} sohbetten az olan haftalar &quot;az veri&quot;
               sayılır, çizgiye katılmaz.
             </p>
           </section>
@@ -322,8 +325,10 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
       )}
 
       <p className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-white px-5 py-4 text-[13px] leading-relaxed text-slate-500">
-        Hesaplama: gündüz yanıt hızı {WEIGHTS.hiz} + 1 saat içinde yanıt oranı {WEIGHTS.saat} + mesai dışı mesajlara sabah 10:00&apos;a kadar yanıt{" "}
-        {WEIGHTS.gece} + yanıtsız bırakmama {WEIGHTS.cevapsiz} = 100. Medyan, yanıt sürelerinin tam ortasıdır: yanıtların yarısı bu süreden kısa, yarısı
+        Mesai: {WORK_LABEL}; Pazar tatil. Süreler yalnız mesai saatinden sayılır (17:20&apos;de gelip ertesi sabah 08:40&apos;ta yanıtlanan mesaj 20 dk).
+        Hesaplama: mesai içi yanıt hızı {WEIGHTS.hiz} + 1 mesai saati içinde yanıt {WEIGHTS.saat} + mesai dışında gelen mesajlara ertesi iş günü
+        10:00&apos;a kadar yanıt {WEIGHTS.sabah} + yanıtsız bırakmama {WEIGHTS.cevapsiz} = 100; müşteri mesai dışında beklerken kendi zamanında verilen
+        cevaplar en çok +{BONUS_MAX} artı puan getirir (toplam 100&apos;ü geçmez). Medyan, yanıt sürelerinin tam ortasıdır: yanıtların yarısı bu süreden kısa, yarısı
         uzundur (tek tük çok geç yanıtlar ortalamayı bozmasın diye). Silinen ve &quot;Satış dışı&quot; işaretli taleplerin sohbetleri hesaba girmez. Puan gelen sohbet sayısına bağlı değildir; az sohbetli dönemlerde her
         bölüm kişinin son {BASE_DAYS} günlük kendi düzeyiyle {BALANCE_K} sohbet ağırlığında dengelenir, böylece birkaç sohbetteki tek bir geç cevap
         puanı sarsmaz; sohbet arttıkça dönemin kendi sonucu belirleyici olur. Sayfanın 20 saniye içinde verdiği otomatik yanıtlar (anında yanıt, mesai dışı

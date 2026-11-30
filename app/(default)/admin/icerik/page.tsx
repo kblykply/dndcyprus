@@ -37,7 +37,24 @@ const SCOPE_ICONS: Record<string, LucideIcon> = {
 };
 
 
-export default async function ContentHome() {
+/** Sayfa numaraları: ilk, son ve seçilinin çevresi; aralar "…" */
+function pageList(cur: number, total: number): (number | null)[] {
+  const set = new Set([1, total, cur - 1, cur, cur + 1].filter((n) => n >= 1 && n <= total));
+  const list = [...set].sort((a, b) => a - b);
+  const out: (number | null)[] = [];
+  list.forEach((n, i) => {
+    if (i && n - list[i - 1] > 1) out.push(null);
+    out.push(n);
+  });
+  return out;
+}
+
+/** Son değişiklikler: sayfa başına kayıt (30.11 kullanıcı: "sayfa numarası olsun", sayfa sonsuza kaymasın) */
+const LOG_PAGE = 10;
+
+export default async function ContentHome(props: { searchParams?: Promise<{ degisiklik?: string }> } = {}) {
+  const sp = (await props.searchParams) ?? {};
+  const logPageReq = Math.max(1, Math.floor(Number(sp.degisiklik) || 1));
   const store = await cookies();
   if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/icerik");
   const queue = await translationQueueSummary();
@@ -47,13 +64,16 @@ export default async function ContentHome() {
   ]
     .filter(Boolean)
     .join(" ");
+  const logTotal = await prisma.contentLog.count().catch(() => 0);
+  const logPages = Math.max(1, Math.ceil(logTotal / LOG_PAGE));
+  const logPage = Math.min(logPageReq, logPages);
   const [overrides, press, team, events, posts, logs] = await Promise.all([
     prisma.contentOverride.groupBy({ by: ["scope"], _count: { _all: true }, _max: { updatedAt: true } }),
     listItems("basin"),
     listItems("ekip"),
     listItems("etkinlik"),
     listItems("haber"),
-    prisma.contentLog.findMany({ orderBy: { createdAt: "desc" }, take: 12 }),
+    prisma.contentLog.findMany({ orderBy: { createdAt: "desc" }, skip: (logPage - 1) * LOG_PAGE, take: LOG_PAGE }),
   ]);
   const ov = new Map(overrides.map((o) => [o.scope, o]));
 
@@ -127,12 +147,15 @@ export default async function ContentHome() {
       </div>
 
       <div className="mt-5">
-        <section className="rounded-3xl border border-slate-200 bg-white p-5">
-          <h2 className="text-lg text-slate-900">Son değişiklikler</h2>
+        <section className="rounded-3xl border border-slate-200 bg-white p-5" id="degisiklikler">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg text-slate-900">Son değişiklikler</h2>
+            {logTotal ? <span className="text-xs text-slate-500">{logTotal} kayıt · sayfa {logPage} / {logPages}</span> : null}
+          </div>
           {logs.length ? (
-            <ul className="mt-3 divide-y divide-slate-100 text-[13px]">
+            <ul className="mt-3 grid gap-x-8 text-[13px] md:grid-cols-2">
               {logs.map((g) => (
-                <li key={g.id} className="py-2.5">
+                <li key={g.id} className="min-w-0 border-b border-slate-100 py-2.5">
                   <span className="font-medium text-slate-800">{g.area}</span> <span className="text-slate-500">· {g.action}</span>
                   <span className="block truncate text-slate-600" title={g.detail}>
                     {g.detail}
@@ -146,6 +169,26 @@ export default async function ContentHome() {
           ) : (
             <p className="mt-3 text-sm text-slate-500">Henüz değişiklik yapılmadı.</p>
           )}
+          {logPages > 1 ? (
+            <nav className="mt-4 flex flex-wrap items-center justify-end gap-1.5" aria-label="Değişiklik sayfaları">
+              {pageList(logPage, logPages).map((n, i) =>
+                n === null ? (
+                  <span key={`b${i}`} className="px-1 text-slate-400">
+                    …
+                  </span>
+                ) : (
+                  <Link
+                    key={n}
+                    href={n === 1 ? "/admin/icerik#degisiklikler" : `/admin/icerik?degisiklik=${n}#degisiklikler`}
+                    aria-current={n === logPage ? "page" : undefined}
+                    className={`inline-flex h-9 min-w-9 items-center justify-center rounded-full px-3 text-sm font-medium ${n === logPage ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+                  >
+                    {n}
+                  </Link>
+                ),
+              )}
+            </nav>
+          ) : null}
         </section>
       </div>
     </div>

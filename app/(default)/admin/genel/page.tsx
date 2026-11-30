@@ -207,7 +207,8 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
         </ChartCard>
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+      {/* 30.11 kullanıcı: "2 kart şeklinde yan yana": satırda iki kart; Son talepler ile Veri kaynakları yan yana */}
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <ChartCard title="Projeler" sub={noProject ? `${noProject} talepte proje seçilmemiş` : "Talep edilen proje"}>
           <ProjectBreakdown
             items={projects}
@@ -225,7 +226,6 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
               Tümü
             </Link>
           }
-          className="lg:col-span-2 2xl:col-span-1"
         >
           {all.length ? (
             <ul className="divide-y divide-slate-100">
@@ -267,10 +267,8 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
             <p className="text-sm text-slate-500">Henüz talep yok.</p>
           )}
         </ChartCard>
-      </div>
-
-      <ChartCard title="Veri kaynakları" sub="Panele bağlı ve kurulum bekleyen sistemler" className="mt-5">
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ChartCard title="Veri kaynakları" sub="Panele bağlı ve kurulum bekleyen sistemler">
+        <ul className="grid gap-3 sm:grid-cols-2">
           {[
             { name: "Web sitesi formları", ok: true, note: lastWeb ? `Son talep ${cyprusDateTime(lastWeb.createdAt).date}` : "Bağlı, henüz talep yok" },
             { name: "Google Analytics 4", ok: ga4Configured(), note: ga4Configured() ? "Site Trafiği sayfasında" : "Site trafiği için okuma izni bekleniyor" },
@@ -291,6 +289,9 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
           ))}
         </ul>
       </ChartCard>
+      </div>
+
+
     </div>
   );
 }
