@@ -8,7 +8,11 @@ import { F, R, cyprusTime, esc, kabuk, recipients } from "./lead-email";
 import { sourceGroup, statusInfo } from "./lead-status";
 
 export type BackupRow = {
+  id?: number;
   createdAt: Date | string;
+  statusAt?: Date | string | null;
+  eventId?: string | null;
+  attribution?: unknown;
   name: string;
   email: string;
   phone?: string | null;
@@ -43,6 +47,11 @@ const COLS: [string, (r: BackupRow) => unknown][] = [
   ["Kaynak", (r) => (r.source ? `${sourceGroup(r.source).label} (${r.source})` : "")],
   ["Kampanya", (r) => r.campaign],
   ["Sayfa", (r) => r.pageUrl],
+  // geri yükleme için (1.12): talep no, durum tarihi, Meta/olay kimliği ve reklam ayrıntısı
+  ["Talep no", (r) => r.id ?? ""],
+  ["Durum tarihi (Kıbrıs)", (r) => (r.statusAt ? cyprusTime(new Date(r.statusAt)) : "")],
+  ["Olay kimliği", (r) => r.eventId],
+  ["Reklam ayrıntısı (JSON)", (r) => (r.attribution ? JSON.stringify(r.attribution) : "")],
 ];
 
 /** Hücre: tırnaklı; formdan gelen =, +, -, @ ile başlayan metin Excel'de formül çalışmasın diye ' ile başlar. */

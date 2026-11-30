@@ -208,11 +208,12 @@ export async function ensureSeeded(collection: CollectionKey, author: string) {
   if (n) return false;
   // bütün kayıtları bilerek silinmiş liste yeniden doldurulmaz (1.12: silinen kayıtlar sitede ve panelde geri çıkıyordu)
   if (await prisma.syncState.findUnique({ where: { key: collectionMarkerKey(collection) }, select: { key: true } })) return false;
-  await markCollectionSeeded(collection);
   await prisma.contentItem.createMany({
     data: DEFAULTS[collection].map((d, i) => ({ collection, key: d.id, data: d as unknown as object, sortOrder: (i + 1) * 10, updatedBy: author })),
     skipDuplicates: true,
   });
+  // işaret kayıtlar yazıldıktan SONRA: aktarım yarıda kalırsa liste kalıcı boş kalmasın, sonraki işlemde yeniden denensin
+  await markCollectionSeeded(collection);
   await prisma.contentLog.create({ data: { area: COLLECTIONS[collection].label, action: "aktarım", detail: `Koddaki ${DEFAULTS[collection].length} kayıt panele aktarıldı`, author } });
   return true;
 }

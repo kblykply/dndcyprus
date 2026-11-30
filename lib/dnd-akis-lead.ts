@@ -102,7 +102,8 @@ export function dndAkisLeadBody(input: DndAkisLeadInput): Record<string, string>
   put("eposta", input.email, 160);
   put("proje", dndAkisProjectName(input.project), 80);
   put("mesaj", input.message, 2000);
-  body.kaynak = "web";
+  // Meta formu ve Messenger/Instagram talepleri DND Akış'ta "Meta" olarak görünsün (1.12: hepsi "web" gidiyordu)
+  body.kaynak = /^meta/i.test(input.form || "") ? "meta" : "web";
   if (path) body.dil = localeFromPathname(path);
 
   // Ek alanlar

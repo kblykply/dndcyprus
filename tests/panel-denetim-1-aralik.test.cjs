@@ -95,7 +95,8 @@ test("blog HTML sanitizer: allow-list removes bypasses but keeps ordinary post m
     '<a href="&#106;avascript:alert(1)">x</a>',
     '<a href=" java\tscript:alert(1)">x</a>',
     "<iframe src=//x></iframe>",
-    '<p style="x" onclick="alert(1)">a</p>',
+    '<p style="background:url(javascript:alert(1))" onclick="alert(1)">a</p>',
+    '<p style="width:expression(alert(1))">a</p>',
     "<scr<script>ipt>alert(1)</script>",
     "<math><mi xlink:href=javascript:alert(1)>x</mi></math>",
   ]) {
@@ -136,4 +137,53 @@ test("save-time merge keeps the editor's side for fields whose Turkish changed (
   const fresh = { h: { tr: "Eski", en: "Eski [en]", de: "Eski [de]", ru: "", pl: "" } };
   m.mergeUntouched(def, data, m.hashesOf(def, row), m.itemFormValues(def, data), fresh, (k, l) => l !== "tr" && k === "h");
   assert.deepEqual(J(data.h), { tr: "Yeni", en: "", de: "", ru: "", pl: "" });
+});
+
+test("sanitizer round 2: quoted > and <, named entities, idempotent, huge entity, structure kept (1.12 inceleme)", () => {
+  const core = loadTypeScript("lib/content/core.ts");
+  const s = core.sanitizeHtml;
+  assert.equal(s('<a title="a > b" href="/tr/x">link</a>'), '<a title="a > b" href="/tr/x">link</a>'.replace('a > b', 'a &gt; b'));
+  assert.equal(s('<img alt="3 < 5" src="/a.jpg">'), '<img alt="3 &lt; 5" src="/a.jpg"/>');
+  assert.equal(s('<a title="&quot;Lagoon&quot; projesi" href="/x">x</a>'), '<a title="&quot;Lagoon&quot; projesi" href="/x">x</a>');
+  assert.equal(s('<img alt="Villa &ndash; 3+1" src="/v.jpg">'), '<img alt="Villa &ndash; 3+1" src="/v.jpg"/>');
+  for (const x of ["<p title='a \"b\"'>t</p>", '<a href="/a?x=1&y=2">q</a>', '<p>A &amp; B &nbsp;</p>', '<table><caption>C</caption><tr><td colspan="2">x</td></tr></table>']) {
+    assert.equal(s(s(x)), s(x), x); // her kayıtta aynı sonuç
+  }
+  assert.equal(s('<a title="&#x110000;" href="/x">x</a>'), '<a title="&#x110000;" href="/x">x</a>'); // çökmez
+  assert.doesNotThrow(() => s('<a href="&#9999999;">x</a>'));
+  assert.equal(s("<dl><dt>a</dt><dd>b</dd></dl>"), "<dl><dt>a</dt><dd>b</dd></dl>");
+  assert.equal(s('<h2 id="s1" style="text-align:center">B</h2>'), '<h2 id="s1" style="text-align:center">B</h2>');
+});
+
+test("event link keeps ?query and #hash after a typed language prefix (1.12 inceleme)", () => {
+  const site = loadTypeScript("lib/azure/site.ts");
+  assert.equal(site.contentHref("ru", "/tr#etkinlikler").href, "/ru#etkinlikler");
+  assert.equal(site.contentHref("ru", "/en?utm=1").href, "/ru?utm=1");
+  assert.equal(site.contentHref("de", "/trabzon").href, "/de/trabzon");
+  assert.equal(site.contentHref("en", "/tr/blog/x#a").href, "/en/blog/x#a");
+});
+
+test("channels: message leads have their own group, Meta placement codes count as Meta ads, iOS Google click drives the ad breakdown (1.12)", () => {
+  const st = loadTypeScript("lib/lead-status.ts");
+  assert.equal(st.sourceGroup("facebook / mesaj").key, "mesaj");
+  assert.equal(st.sourceGroup("instagram / mesaj").key, "mesaj");
+  for (const p of ["msg", "an", "th"]) assert.equal(st.sourceGroup(`${p} / paid_social`).key, "meta-reklam");
+  assert.equal(st.sourceGroup("an / organic").key, "arama");
+  const ls = loadTypeScript("lib/lead-stats.ts");
+  const lead = { attribution: { first: { utm_source: "facebook", utm_medium: "paid_social", utm_campaign: "meta_neocity", ts: 1 }, current: { gbraid: "x1", ts: 2 } } };
+  assert.equal(ls.adTouch(lead).gbraid, "x1");
+});
+
+test("backup CSV carries id, status date, event id and attribution; DND Akış gets Meta source; CAPI events have a stable id (1.12)", async () => {
+  const b = loadTypeScript("lib/lead-backup.ts");
+  const csv = b.leadsToCsv([{ id: 7, createdAt: new Date("2026-11-30T10:00:00Z"), statusAt: new Date("2026-11-30T11:00:00Z"), eventId: "ev-1", attribution: { current: { utm_source: "fb" } }, name: "A", email: "a@b.c", status: "yeni" }]);
+  {
+    assert.match(csv, /Talep no/);
+    assert.match(csv, /ev-1/);
+    assert.match(csv, /utm_source/);
+  }
+  const d = loadTypeScript("lib/dnd-akis-lead.ts");
+  assert.equal(d.dndAkisLeadBody({ name: "A", form: "meta-lead" }).kaynak, "meta");
+  assert.equal(d.dndAkisLeadBody({ name: "A", form: "meta-mesaj" }).kaynak, "meta");
+  assert.equal(d.dndAkisLeadBody({ name: "A", form: "contact" }).kaynak, "web");
 });

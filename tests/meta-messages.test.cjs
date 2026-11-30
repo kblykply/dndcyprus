@@ -342,6 +342,7 @@ test("Messenger conversions: dataset once, LeadSubmitted when a number arrives, 
   assert.match(posts[1].path, /\/777\/events$/);
   const ev = posts[1].body.data[0];
   assert.equal(ev.event_name, "LeadSubmitted");
+  assert.match(ev.event_id, /^.+-\d+$/); // sabit kimlik: yeniden gönderimde Meta tekilleştirir (1.12)
   assert.equal(ev.action_source, "business_messaging");
   assert.equal(ev.messaging_channel, "messenger");
   assert.deepEqual(ev.user_data, { page_id: PAGE, page_scoped_user_id: "psid-1" });

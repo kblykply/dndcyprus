@@ -149,8 +149,10 @@ export const href = (locale: Locale, path: string) => `/${locale}${path === "/" 
 export function contentHref(locale: Locale, v: string) {
   const s = v.trim();
   if (/^https?:\/\//i.test(s)) return { href: s, external: true };
-  const path = s.replace(/^\/(tr|en|de|ru|pl)(?=\/|$)/i, "") || "/";
-  return { href: href(locale, path.startsWith("/") ? path : `/${path}`), external: false };
+  const rest = s.replace(/^\/(tr|en|de|ru|pl)(?=[/?#]|$)/i, "");
+  if (!rest) return { href: `/${locale}`, external: false };
+  if (rest.startsWith("?") || rest.startsWith("#")) return { href: `/${locale}${rest}`, external: false };
+  return { href: href(locale, rest.startsWith("/") ? rest : `/${rest}`), external: false };
 }
 
 export const NAV_COPY = {

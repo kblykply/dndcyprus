@@ -95,6 +95,8 @@ export async function sendConversions(events: CapiEvent[], convs: Record<string,
     await post(`${datasetId}/events`, pageToken, {
       data: batch.map((e) => ({
         event_name: e.name,
+        // sabit kimlik: eşitleme kaydedilmeden kesilip olay yeniden giderse Meta ikinciyi tekilleştirir (1.12)
+        event_id: `${e.conv}-${e.bit}`,
         event_time: Math.floor(e.time / 1000),
         action_source: "business_messaging",
         messaging_channel: "messenger",

@@ -96,24 +96,31 @@ export function postHtml(v: string): string {
  */
 const HTML_TAGS = new Set([
   "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "s", "small", "sub", "sup", "mark",
-  "a", "ul", "ol", "li", "blockquote", "figure", "figcaption", "img", "span", "div", "table", "thead", "tbody", "tfoot",
-  "tr", "th", "td", "code", "pre",
+  "a", "ul", "ol", "li", "dl", "dt", "dd", "blockquote", "q", "cite", "abbr", "del", "ins", "figure", "figcaption", "img",
+  "span", "div", "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "th", "td", "code", "pre",
 ]);
-const HTML_VOID = new Set(["br", "hr", "img"]);
+const HTML_VOID = new Set(["br", "hr", "img", "col"]);
 const HTML_ATTRS: Record<string, Set<string>> = {
-  "*": new Set(["class", "title", "lang", "dir"]),
+  "*": new Set(["class", "id", "title", "lang", "dir", "style", "align"]),
   a: new Set(["href", "target", "rel"]),
   img: new Set(["src", "alt", "width", "height", "loading"]),
   th: new Set(["colspan", "rowspan", "scope"]),
   td: new Set(["colspan", "rowspan"]),
+  col: new Set(["span", "width"]),
+  colgroup: new Set(["span"]),
   ol: new Set(["start", "type"]),
 };
 const DROP_WITH_CONTENT = /<\s*(script|style|iframe|object|embed|svg|math|template|noscript|textarea|select|frameset|frame|applet)\b[\s\S]*?<\s*\/\s*\1\s*>/gi;
+/** Etiket: tırnak içindeki ">" ve "<" etiketi bölmez (1.12 inceleme) */
+const TAG_TOKEN = /(<\/?[a-zA-Z][a-zA-Z0-9]*(?:[^<>"']|"[^"]*"|'[^']*')*>)/;
 
+const codePoint = (n: number) => (Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "\ufffd");
+
+/** Yalnız güvenlik denetimi için (tarayıcının adres özniteliğinde çözdüğü biçim); çıktıya yazılmaz */
 function decodeEntities(v: string) {
   return v
-    .replace(/&#x([0-9a-f]+);?/gi, (_, n) => String.fromCodePoint(parseInt(n, 16) || 32))
-    .replace(/&#(\d+);?/g, (_, n) => String.fromCodePoint(Number(n) || 32))
+    .replace(/&#x([0-9a-f]+);?/gi, (_, n) => codePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);?/g, (_, n) => codePoint(Number(n)))
     .replace(/&colon;/gi, ":")
     .replace(/&tab;|&newline;/gi, "")
     .replace(/&amp;/gi, "&");
@@ -126,7 +133,19 @@ function safeUrl(v: string) {
   return !/^[^/?#]*:/.test(s);
 }
 
-const escAttr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Satır içi stil: betik/dış kaynak taşıyabilecek değerler atılır */
+const safeStyle = (v: string) => !/expression|javascript|vbscript|url\s*\(|@import|behavior|binding/i.test(decodeEntities(v).replace(/\\/g, ""));
+
+/**
+ * Öznitelik değeri olduğu gibi yazılır, yalnız gerekeni kaçışlanır: var olan varlıklar (&quot; &ndash; &#8217;…) korunur,
+ * çıplak "&" → &amp;. Böylece temizleyici her kayıtta aynı sonucu verir (1.12 inceleme: &amp;quot; birikiyordu).
+ */
+const escAttr = (v: string) =>
+  v
+    .replace(/&(?!#\d{1,7};|#x[0-9a-f]{1,6};|[a-z][a-z0-9]{1,31};)/gi, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 
 function cleanTag(raw: string): string {
   const m = /^<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([\s\S]*?)\/?\s*>$/.exec(raw);
@@ -137,15 +156,18 @@ function cleanTag(raw: string): string {
   if (close) return HTML_VOID.has(tag) ? "" : `</${tag}>`;
   const allowed = HTML_ATTRS[tag];
   const out: string[] = [];
+  const seen = new Set<string>();
   const re = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
   for (let a; (a = re.exec(rest)); ) {
     const key = a[1].toLowerCase();
     const val = a[2] ?? a[3] ?? a[4] ?? "";
-    if (!HTML_ATTRS["*"].has(key) && !allowed?.has(key)) continue;
+    if (seen.has(key) || (!HTML_ATTRS["*"].has(key) && !allowed?.has(key))) continue;
     if ((key === "href" || key === "src") && !safeUrl(val)) continue;
-    out.push(` ${key}="${escAttr(decodeEntities(val))}"`);
+    if (key === "style" && !safeStyle(val)) continue;
+    seen.add(key);
+    out.push(` ${key}="${escAttr(val)}"`);
   }
-  if (tag === "a" && out.some((x) => x.startsWith(' target="_blank"')) && !out.some((x) => x.startsWith(" rel="))) out.push(' rel="noopener noreferrer"');
+  if (tag === "a" && seen.has("target") && !seen.has("rel") && out.some((x) => x === ' target="_blank"')) out.push(' rel="noopener noreferrer"');
   return `<${tag}${out.join("")}${HTML_VOID.has(tag) ? "/" : ""}>`;
 }
 
@@ -153,7 +175,7 @@ export function sanitizeHtml(html: string): string {
   if (!html) return html;
   const h = html.replace(/<!--[\s\S]*?(-->|$)/g, "").replace(DROP_WITH_CONTENT, "");
   return h
-    .split(/(<[^<>]*>)/)
+    .split(TAG_TOKEN)
     .map((part, i) => (i % 2 ? cleanTag(part) : part.replace(/</g, "&lt;")))
     .join("");
 }

@@ -145,6 +145,7 @@ export const SOURCE_COLORS: Record<string, string> = {
   arama: "#64748b",
   whatsapp: "#1f9d55",
   "e-posta": "#7c3aed",
+  mesaj: "#0084ff",
   site: "#2aa9b3",
   bilinmiyor: "#cbd5e1",
 };
@@ -158,7 +159,8 @@ export function sourceColor(key: string, i = 0) {
 export function adTouch(l: StatLead): Touch | null {
   const a = sanitizeAttribution(l.attribution);
   if (!a) return null;
-  return [a.current, a.last].find((t) => t && (t.utm_source || t.utm_campaign || t.gclid || t.fbclid)) ?? a.first ?? null;
+  // kanal (sourceFromAttribution) ile aynı tıklama: iPhone'daki Google Ads tıklaması yalnız gbraid/wbraid taşır (1.12)
+  return [a.current, a.last].find((t) => t && (t.utm_source || t.utm_campaign || t.gclid || t.gbraid || t.wbraid || t.fbclid)) ?? a.first ?? null;
 }
 
 function pathOf(url: string | null | undefined) {

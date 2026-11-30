@@ -66,6 +66,11 @@ export function sourceGroup(source: string | null | undefined): SourceGroup {
     return { key: `manuel-${ch ? ch.key : "diger"}`, label: ch ? ch.label : "Diğer" };
   }
   if (src === "(direct)") return { key: "dogrudan", label: "Doğrudan" };
+  // Messenger / Instagram sohbetinden açılan talep: Meta sohbetin reklamdan mı organikten mi geldiğini vermez → ayrı kanal
+  // (1.12: "Facebook" / "Instagram" organik sayılıyordu)
+  if (medium === "mesaj") return { key: "mesaj", label: "Messenger / Instagram mesajı" };
+  // Meta'nın {{site_source_name}} yerleşim kodları: Messenger, Audience Network, Threads (1.12: "Diğer"e düşüyordu)
+  if (paid && /^(msg|messenger|an|audience_network|th|threads)$/.test(src)) return { key: "meta-reklam", label: "Meta reklam" };
   if (/^(ig|instagram)(\.com)?$|instagram/.test(src)) return paid ? { key: "meta-reklam", label: "Meta reklam" } : { key: "instagram", label: "Instagram" };
   if (/^(fb|facebook|meta|m\.facebook\.com|l\.facebook\.com)$|facebook/.test(src)) return paid ? { key: "meta-reklam", label: "Meta reklam" } : { key: "facebook", label: "Facebook" };
   if (/google/.test(src)) {
