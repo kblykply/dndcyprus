@@ -84,6 +84,23 @@ export async function authenticatePanelUser(username: string, password: string) 
   return { user: found.user, name: found.name || found.user, role: found.role };
 }
 
+/**
+ * Oturumdaki panel kullanıcısı hâlâ var, girişi açık ve rolü aynı mı. Çerez 8 saat geçerli olduğu için silinen ya da girişi
+ * kapatılan kişi bu denetim olmadan oturum bitene kadar müşteri bilgilerini görmeye devam ediyordu (30.11 denetimi).
+ * Veritabanına ulaşılamazsa true: geçici bir kesinti herkesi oturumdan atmasın (sayfalar zaten veri okuyamaz).
+ */
+export async function panelUserStillValid(user: string, role: PanelRole) {
+  let row;
+  try {
+    row = await prisma.syncState.findUnique({ where: { key: PANEL_USERS_KEY } });
+  } catch {
+    return true;
+  }
+  const list = (row?.data as { users?: PanelUser[] } | null)?.users;
+  const u = Array.isArray(list) ? list.find((x) => x.user === user) : undefined;
+  return !!u && u.active && u.role === role;
+}
+
 /* ---------------- Davet bağlantısı: kişi şifresini kendisi belirler ---------------- */
 
 export const INVITE_HOURS = 72;

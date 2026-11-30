@@ -3,7 +3,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_SESSION_COOKIE, verifyAdminSession } from "@/lib/admin-session";
+import { ADMIN_SESSION_COOKIE } from "@/lib/admin-session";
+import { activeAdminSession } from "@/lib/admin-auth";
 import { leadsToCsv } from "@/lib/lead-backup";
 import { filterLeads } from "@/lib/lead-status";
 
@@ -11,7 +12,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  if (!(await verifyAdminSession(req.cookies.get(ADMIN_SESSION_COOKIE)?.value))) {
+  if (!(await activeAdminSession(req.cookies.get(ADMIN_SESSION_COOKIE)?.value))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const sp = req.nextUrl.searchParams;

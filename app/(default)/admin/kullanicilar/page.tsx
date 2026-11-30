@@ -16,7 +16,7 @@ const LABEL = "text-[12px] font-semibold uppercase tracking-wide text-slate-500"
 const BTN = "inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#0d6570] px-5 text-sm font-semibold text-white hover:bg-[#0a5159]";
 const SMALL = "inline-flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50";
 /** Satır içi kutu + düğme: ikisi de 40 px, aynı çizgide (çakışan boşluk/yükseklik sınıfı yok) */
-const INLINE_INPUT = "block h-10 min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-4 text-sm text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20";
+const INLINE_INPUT = "block h-10 w-0 min-w-0 flex-1 rounded-full border border-slate-200 bg-white px-4 text-sm text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20";
 const INLINE_BTN = "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50";
 
 export default async function UsersPage(props: { searchParams?: Promise<{ tamam?: string; hata?: string }> } = {}) {
@@ -74,7 +74,7 @@ export default async function UsersPage(props: { searchParams?: Promise<{ tamam?
         </section>
       ) : null}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="liste">
           <h2 id="liste" className="text-lg font-semibold text-slate-900">
             Panele girebilenler
@@ -130,7 +130,7 @@ export default async function UsersPage(props: { searchParams?: Promise<{ tamam?
                     </form>
                   </div>
                 </div>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2">
                   <form action={resetPassword} className="flex items-center gap-2">
                     <input type="hidden" name="user" value={u.user} />
                     <label className="sr-only" htmlFor={`pw-${u.user}`}>

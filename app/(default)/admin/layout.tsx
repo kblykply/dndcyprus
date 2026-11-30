@@ -3,8 +3,10 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import AdminShell from "@/app/(default)/admin/AdminShell";
-import { ADMIN_SESSION_COOKIE, readAdminSession, verifyAdminSession } from "@/lib/admin-session";
+import { ADMIN_SESSION_COOKIE, readAdminSession } from "@/lib/admin-session";
+import { activeAdminSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +16,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-async function waitingCount(): Promise<number | null> {
-  if (!(process.env.DATABASE_URL || "").trim()) return null;
-  const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) return null;
+async function waitingCount(loggedIn: boolean): Promise<number | null> {
+  if (!loggedIn || !(process.env.DATABASE_URL || "").trim()) return null;
   try {
     return await prisma.contactMessage.count({ where: { status: "yeni" } });
   } catch {
@@ -26,7 +26,11 @@ async function waitingCount(): Promise<number | null> {
 }
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const [waiting, session] = await Promise.all([waitingCount(), cookies().then((s) => readAdminSession(s.get(ADMIN_SESSION_COOKIE)?.value))]);
+  const cookie = (await cookies()).get(ADMIN_SESSION_COOKIE)?.value;
+  const signed = await readAdminSession(cookie);
+  const [session, waiting] = await Promise.all([signed ? activeAdminSession(cookie) : null, waitingCount(!!signed)]);
+  // imzası geçerli ama kişi silinmiş / girişi kapatılmış: çerez silinip giriş sayfasına (8 saat beklemeden)
+  if (signed && !session) redirect("/admin/logout");
   return (
     <AdminShell waiting={waiting} user={(session?.name || process.env.ADMIN_USER || "Yönetici").slice(0, 40)} role={session?.role ?? "admin"}>
       {children}

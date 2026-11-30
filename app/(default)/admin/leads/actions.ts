@@ -7,7 +7,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_SESSION_COOKIE, readAdminSession, safeAdminNext, verifyAdminSession } from "@/lib/admin-session";
+import { ADMIN_SESSION_COOKIE, readAdminSession, safeAdminNext } from "@/lib/admin-session";
+import { activeAdminSession } from "@/lib/admin-auth";
 import { MANUAL_CHANNELS, isLeadStatus, manualChannel, parseLeadForm, statusInfo } from "@/lib/lead-status";
 import { metaLeadsConfigured, syncMetaLeads } from "@/lib/meta-leads";
 import { syncMetaMessages } from "@/lib/meta-messages";
@@ -17,7 +18,7 @@ const AUTHOR_COOKIE = "admin_author";
 
 async function requireAdmin() {
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/leads");
+  if (!(await activeAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect("/admin/login?next=/admin/leads");
   return store;
 }
 

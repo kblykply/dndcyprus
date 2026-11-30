@@ -1,14 +1,28 @@
 // lib/admin-auth.ts — panel sunucu eylemleri için ortak oturum ve "yazan" bilgisi (yalnız sunucu)
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ADMIN_SESSION_COOKIE, readAdminSession, verifyAdminSession, type AdminSession } from "./admin-session";
+import { ADMIN_SESSION_COOKIE, readAdminSession, type AdminSession } from "./admin-session";
+import { panelUserStillValid } from "./panel-users";
 
 export const AUTHOR_COOKIE = "admin_author";
+
+/** Ortamdaki yöneticinin çerezi eski biçimdedir ("<bitiş>.<imza>"); panel kullanıcılarınınki kullanıcı adını taşır */
+const ENV_ADMIN_COOKIE = /^[1-9]\d*\.[a-f0-9]{64}$/;
+
+/**
+ * İmzası geçerli VE (panel kullanıcısıysa) hesabı hâlâ açık oturum. Middleware veritabanına bakamaz (edge); silinen ya da
+ * girişi kapatılan kişinin çerezi bu denetimle hemen geçersiz olur (panel düzeni, eylemler ve Excel indirme bunu kullanır).
+ */
+export async function activeAdminSession(value: string | undefined | null): Promise<AdminSession | null> {
+  const s = await readAdminSession(value);
+  if (!s || ENV_ADMIN_COOKIE.test(value || "")) return s;
+  return (await panelUserStillValid(s.user, s.role)) ? s : null;
+}
 
 /** Sunucu eylemleri doğrudan POST ile de çağrılabilir: her eylem oturumu yeniden doğrular */
 export async function requireAdmin(next = "/admin") {
   const store = await cookies();
-  if (!(await verifyAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect(`/admin/login?next=${encodeURIComponent(next)}`);
+  if (!(await activeAdminSession(store.get(ADMIN_SESSION_COOKIE)?.value))) redirect(`/admin/login?next=${encodeURIComponent(next)}`);
   return store;
 }
 
@@ -27,7 +41,7 @@ export function authorFromCookies(store: Awaited<ReturnType<typeof cookies>>) {
 /** Geçerli panel oturumu (kullanıcı, ad, rol) */
 export async function currentAdmin(store?: Awaited<ReturnType<typeof cookies>>): Promise<AdminSession | null> {
   const st = store ?? (await cookies());
-  return readAdminSession(st.get(ADMIN_SESSION_COOKIE)?.value);
+  return activeAdminSession(st.get(ADMIN_SESSION_COOKIE)?.value);
 }
 
 /** Yalnız yönetici: satış rolü yönetici sayfasına/eylemine gelirse Bugün'e döner */

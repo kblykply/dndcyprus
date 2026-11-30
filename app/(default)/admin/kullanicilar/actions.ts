@@ -95,7 +95,7 @@ export async function updateUser(formData: FormData) {
   }
   await savePanelUsers(users);
   revalidatePath("/admin/kullanicilar");
-  back({ tamam: op === "kapat" ? `${found!.name} girişi kapatıldı (açık oturumu en çok 8 saat sürer).` : op === "ac" ? `${found!.name} girişi açıldı.` : "Kaydedildi." });
+  back({ tamam: op === "kapat" ? `${found!.name} girişi kapatıldı (açık oturumu da hemen kapandı).` : op === "ac" ? `${found!.name} girişi açıldı.` : "Kaydedildi." });
 }
 
 /** Davet / şifre yenileme bağlantısı (önceki bağlantı geçersiz olur; mevcut şifre bağlantı kullanılana kadar çalışır) */
