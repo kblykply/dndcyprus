@@ -84,7 +84,7 @@ export const BLOG_POSTS: BlogPost[] = [
     date: "2023-12-11",
     author: "Admin",
     content: `
-      <p><strong>11 Aralık 2023</strong>’te DND Cyprus; iş ortakları, acenteler ve sektör paydaşlarını bir araya getiren kapsamlı bir <em>Yeni Yıl Gala</em> etkinliği düzenledi. Etkinlik; markanın Kuzey Kıbrıs’taki büyümesini kutlamak, 2024 stratejilerini paylaşmak ve iş birliklerini güçlendirmek amacıyla planlandı. Şirketin resmî duyurusu: <a href="https://dndcyprus.com/en/2023/" target="_blank" rel="noopener">DND Cyprus – 2023 Arşivi</a>.</p>
+      <p><strong>11 Aralık 2023</strong>’te DND Cyprus; iş ortakları, acenteler ve sektör paydaşlarını bir araya getiren kapsamlı bir <em>Yeni Yıl Gala</em> etkinliği düzenledi. Etkinlik; markanın Kuzey Kıbrıs’taki büyümesini kutlamak, 2024 stratejilerini paylaşmak ve iş birliklerini güçlendirmek amacıyla planlandı.</p>
 
       <p>Program, açılış konuşmaları ve müzik performanslarıyla ilerledi; davetliler arasında kamu ve iş dünyasından çok sayıda isim yer aldı. DND, bu tür buluşmaları yalnızca bir kutlama değil; aynı zamanda <em>yatırımcı güveni</em> ve <em>topluluk bağı</em> açısından stratejik bir platform olarak görüyor.</p>
 

@@ -11,7 +11,6 @@ const AW_DND = "https://awards.propertync.com/winner-detail/dnd-homes";
 const AW_MB = "https://awards.propertync.com/winner-detail/mariachi-beach-club";
 const IG_AW = "https://www.instagram.com/p/DI-4WRSCJaR/";
 const FB_AW = "https://m.facebook.com/PropertyncAwards/photos/2025-award-winnerbest-newcomer-goldcompany-dnd-homesdndcyprus-propertyncawards-p/1289118946555955/";
-const ARCH23 = "https://dndcyprus.com/en/2023/";
 const YAHOO = "https://finance.yahoo.com/news/dnd-homes-unveils-expansion-plans-092000611.html";
 const AWIRE = "https://www.accessnewswire.com/newsroom/en/business-and-professional-services/dnd-homes-unveils-expansion-plans-in-northern-cyprus-with-over-30-862906";
 const a = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
@@ -70,7 +69,7 @@ export const BLOG_I18N: Record<Lang, Record<string, Tr>> = {
       title: "DND Cyprus Hosts Business Partners at a New Year Event",
       excerpt: "The company held a special event to celebrate the new year with its business partners.",
       content: `
-      <p>On <strong>11 December 2023</strong>, DND Cyprus held a comprehensive <em>New Year Gala</em> bringing together business partners, agencies and industry stakeholders. The event was planned to celebrate the brand’s growth in North Cyprus, share its 2024 strategies and strengthen partnerships. The company’s official announcement: ${a(ARCH23, "DND Cyprus – 2023 Archive")}.</p>
+      <p>On <strong>11 December 2023</strong>, DND Cyprus held a comprehensive <em>New Year Gala</em> bringing together business partners, agencies and industry stakeholders. The event was planned to celebrate the brand’s growth in North Cyprus, share its 2024 strategies and strengthen partnerships.</p>
       <p>The programme continued with opening speeches and music performances, and the guests included many names from the public sector and business. DND sees such gatherings not only as a celebration but also as a strategic platform for <em>investor confidence</em> and <em>community ties</em>.</p>
       <ul>
         <li><strong>Goal:</strong> To increase “local and global” benefit through projects focused on tourism, healthy living and education in 2024 and beyond.</li>
@@ -142,7 +141,7 @@ export const BLOG_I18N: Record<Lang, Record<string, Tr>> = {
       title: "DND Cyprus empfängt Geschäftspartner zum Jahresabschluss",
       excerpt: "Das Unternehmen feierte das neue Jahr mit seinen Geschäftspartnern bei einer besonderen Veranstaltung.",
       content: `
-      <p>Am <strong>11. Dezember 2023</strong> veranstaltete DND Cyprus eine große <em>Neujahrsgala</em> mit Geschäftspartnern, Agenturen und Branchenvertretern. Ziel war es, das Wachstum der Marke in Nordzypern zu feiern, die Strategien für 2024 vorzustellen und Partnerschaften zu stärken. Die offizielle Mitteilung des Unternehmens: ${a(ARCH23, "DND Cyprus – Archiv 2023")}.</p>
+      <p>Am <strong>11. Dezember 2023</strong> veranstaltete DND Cyprus eine große <em>Neujahrsgala</em> mit Geschäftspartnern, Agenturen und Branchenvertretern. Ziel war es, das Wachstum der Marke in Nordzypern zu feiern, die Strategien für 2024 vorzustellen und Partnerschaften zu stärken.</p>
       <p>Das Programm umfasste Eröffnungsreden und Musikauftritte; zu den Gästen zählten zahlreiche Vertreter aus Verwaltung und Wirtschaft. DND sieht solche Treffen nicht nur als Feier, sondern auch als strategische Plattform für <em>Investorenvertrauen</em> und <em>Gemeinschaft</em>.</p>
       <ul>
         <li><strong>Ziel:</strong> Mit Projekten in den Bereichen Tourismus, gesundes Leben und Bildung ab 2024 „lokalen und globalen“ Nutzen steigern.</li>
@@ -214,7 +213,7 @@ export const BLOG_I18N: Record<Lang, Record<string, Tr>> = {
       title: "DND Cyprus собрала партнёров на новогоднем вечере",
       excerpt: "Компания провела особое мероприятие, чтобы встретить новый год вместе с партнёрами.",
       content: `
-      <p><strong>11 декабря 2023 года</strong> DND Cyprus провела большой <em>новогодний гала-вечер</em> для деловых партнёров, агентств и представителей отрасли. Цель — отметить рост бренда на Северном Кипре, представить стратегию на 2024 год и укрепить сотрудничество. Официальное сообщение компании: ${a(ARCH23, "DND Cyprus — архив 2023")}.</p>
+      <p><strong>11 декабря 2023 года</strong> DND Cyprus провела большой <em>новогодний гала-вечер</em> для деловых партнёров, агентств и представителей отрасли. Цель — отметить рост бренда на Северном Кипре, представить стратегию на 2024 год и укрепить сотрудничество.</p>
       <p>Программа включала приветственные речи и музыкальные выступления; среди гостей были представители государственного сектора и бизнеса. DND рассматривает такие встречи не только как праздник, но и как стратегическую площадку для <em>доверия инвесторов</em> и <em>связей с сообществом</em>.</p>
       <ul>
         <li><strong>Цель:</strong> с 2024 года увеличивать «местную и глобальную» пользу за счёт проектов в сферах туризма, здорового образа жизни и образования.</li>
@@ -286,7 +285,7 @@ export const BLOG_I18N: Record<Lang, Record<string, Tr>> = {
       title: "DND Cyprus gości partnerów na wydarzeniu noworocznym",
       excerpt: "Firma zorganizowała wyjątkowe wydarzenie, aby powitać nowy rok razem z partnerami.",
       content: `
-      <p><strong>11 grudnia 2023 r.</strong> DND Cyprus zorganizowało dużą <em>galę noworoczną</em> dla partnerów biznesowych, agencji i przedstawicieli branży. Celem było świętowanie rozwoju marki na Cyprze Północnym, przedstawienie strategii na 2024 rok i wzmocnienie współpracy. Oficjalny komunikat firmy: ${a(ARCH23, "DND Cyprus – archiwum 2023")}.</p>
+      <p><strong>11 grudnia 2023 r.</strong> DND Cyprus zorganizowało dużą <em>galę noworoczną</em> dla partnerów biznesowych, agencji i przedstawicieli branży. Celem było świętowanie rozwoju marki na Cyprze Północnym, przedstawienie strategii na 2024 rok i wzmocnienie współpracy.</p>
       <p>Program obejmował przemówienia otwierające i występy muzyczne; wśród gości byli liczni przedstawiciele sektora publicznego i biznesu. DND traktuje takie spotkania nie tylko jako święto, ale też jako strategiczną platformę dla <em>zaufania inwestorów</em> i <em>więzi ze społecznością</em>.</p>
       <ul>
         <li><strong>Cel:</strong> od 2024 r. zwiększać korzyści „lokalne i globalne” dzięki projektom w turystyce, zdrowym stylu życia i edukacji.</li>
