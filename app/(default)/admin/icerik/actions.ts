@@ -437,6 +437,7 @@ export async function runTranslationQueue(): Promise<{ message?: string; error?:
   if (!translationConfigured()) return { error: "Otomatik çeviri kapalı (anahtar yok).", at: Date.now() };
   const r = await processTranslationQueue(45_000);
   revalidatePath("/admin/icerik");
+  if (r.busy) return { message: "Çeviriler şu an zaten çalışıyor (10 dakikalık otomatik deneme); bir dakika sonra sayfayı yenileyin.", at: Date.now() };
   if (r.done && !r.left) return { message: `Bekleyen çevirilerin hepsi yapıldı (${r.done}).`, at: Date.now() };
   if (r.done) return { message: `${r.done} çeviri yapıldı, ${r.left} tanesi sırada.`, at: Date.now() };
   if (r.left) return { error: "Çeviri servisi hâlâ yoğun; sıradakiler 10 dakikada bir kendiliğinden denenecek.", at: Date.now() };

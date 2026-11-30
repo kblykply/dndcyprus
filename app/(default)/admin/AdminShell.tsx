@@ -112,10 +112,12 @@ function Nav({ pathname, waiting, user, role }: { pathname: string; waiting: num
             <p className="text-[11px] text-slate-400">{role === "admin" ? "Yönetici" : "Satış"}</p>
           </div>
         </div>
-        <Link href="/tr" className="flex items-center gap-3 rounded-lg px-3 py-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+        {/* düz bağlantı (tam sayfa geçişi): sayfa içi geçişte sitenin ölçüm kodları (GA4, Meta, Clarity) yüklenip "geri" ile
+            dönülen panel sayfalarında da çalışıyordu (1.12) */}
+        <a href="/tr" className="flex items-center gap-3 rounded-lg px-3 py-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
           <ExternalLink className="h-[15px] w-[15px]" strokeWidth={1.7} aria-hidden />
           Siteye geri dön
-        </Link>
+        </a>
         <a href="/admin/logout" className="flex items-center gap-3 rounded-lg px-3 py-2 font-medium text-red-500 hover:bg-red-50 hover:text-red-600">
           <LogOut className="h-[15px] w-[15px]" strokeWidth={1.7} aria-hidden />
           Çıkış Yap

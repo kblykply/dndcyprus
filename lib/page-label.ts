@@ -45,7 +45,7 @@ export function pageLabel(urlOrPath: string, blogTitles?: Map<string, string>): 
   const segs = path.replace(/\/+$/, "").split("/").filter(Boolean);
   const lang = segs[0] && LANG_NAMES[segs[0].toLowerCase()] ? LANG_NAMES[segs[0].toLowerCase()] : undefined;
   const rest = lang ? segs.slice(1) : segs;
-  const ad = /[?&](utm_|gclid=|fbclid=)/i.test(search);
+  const ad = /[?&](utm_|gclid=|gbraid=|wbraid=|fbclid=)/i.test(search);
   let name: string | undefined;
   if (rest[0] === "blog" && rest[1]) {
     const t = blogTitles?.get(rest[1]) ?? BLOG_TITLES.get(rest[1]);

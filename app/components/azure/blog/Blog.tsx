@@ -83,7 +83,9 @@ function blogDescription(excerpt: string, html: string) {
 
 export async function blogPostMetadata(locale: Locale, slug: string): Promise<Metadata> {
   const post = (await getBlogPosts(locale)).find((p) => p.slug === slug);
-  if (!post) notFound();
+  // Burada notFound() atılınca Next sunucuda boş hata kabuğu (<html id="__next_error__">, dil yok) gönderiyordu; 404'ü sayfa
+  // bileşeni verir, burada yalnız dizine kapalı başlık (1.12).
+  if (!post) return { robots: { index: false, follow: true } };
   const title = post.title.includes("DND") ? post.title : `${post.title} | DND Cyprus`;
   const meta = pageMetadata({ locale, path: `/blog/${post.slug}`, title, description: blogDescription(post.excerpt, post.content) });
   // kapak 1200×630 olmadığından boyut verilmez; yazı "article" olarak işaretlenir

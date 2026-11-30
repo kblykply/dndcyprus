@@ -15,6 +15,20 @@ export async function POST(req: NextRequest) {
   const password = String(formData.get("password") || "");
   const nextPath = safeAdminNext(String(formData.get("next") || ""));
 
+  // Deneme sınırı (1.12): veritabanı varsa 15 dakikada aynı adresten 10 / aynı kullanıcı adına 20 hatadan sonra giriş denenmez.
+  // Veritabanına 2 saniyede ulaşılamazsa sınır atlanır (geçici kesinti kimseyi kilitlemesin).
+  const limit = process.env.DATABASE_URL ? await import("../../../lib/login-limit").catch(() => null) : null;
+  const ip = limit ? limit.clientIp(req.headers) : "";
+  const quick = <T,>(p: Promise<T>, fallback: T) =>
+    Promise.race([p.catch(() => fallback), new Promise<T>((r) => setTimeout(() => r(fallback), 2000))]);
+  if (limit && (await quick(limit.loginBlocked(ip, username), false))) {
+    await new Promise((r) => setTimeout(r, 800));
+    const url = new URL("/admin/login", req.nextUrl.origin);
+    url.searchParams.set("error", "cok");
+    url.searchParams.set("next", nextPath);
+    return NextResponse.redirect(url, 303);
+  }
+
   const ADMIN_USER = process.env.ADMIN_USER;
   const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
@@ -34,6 +48,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (session) {
+    if (limit) await quick(limit.clearLoginFailures(username), undefined);
     // 303: POST sonrası hedefe GET ile git
     const res = NextResponse.redirect(new URL(nextPath, req.nextUrl.origin), 303);
     res.cookies.set(ADMIN_SESSION_COOKIE, session, {
@@ -47,7 +62,8 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  // Deneme-yanılmayı yavaşlat
+  // Deneme-yanılmayı yavaşlat ve say
+  if (limit) await quick(limit.recordLoginFailure(ip, username), undefined);
   await new Promise((r) => setTimeout(r, 800));
 
   const url = new URL("/admin/login", req.nextUrl.origin);

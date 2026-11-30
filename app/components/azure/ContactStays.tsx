@@ -80,7 +80,8 @@ export default function ContactStays({ locale }: { locale: Locale }) {
         </div>
         <div className="g">
           {t.stays.map((s, i) => (
-            <article key={s.key} className={`az-card rv d${i + 1}`}>
+            // tatil rezervasyon hattı: WhatsApp / e-posta tıklaması DND satış dönüşümü (Google Ads, Meta Contact) sayılmaz
+            <article key={s.key} className={`az-card rv d${i + 1}`} data-track="none">
               <a className="pic" href={s.href} target="_blank" rel="noopener noreferrer">
                 <Img src={s.img} sizes="(min-width: 900px) 600px, 100vw" alt={s.name} />
                 <span className="tag">{s.tag}</span>

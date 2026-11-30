@@ -22,6 +22,7 @@ function submitHarness({ consent, fetch, trackingThrows = false } = {}) {
     },
     mocks: {
       "./analytics": {
+        PROJECTS: { "la-joya": "La Joya", "lagoon-verde": "Lagoon Verde" },
         readConsent: () => consent,
         localeFromPath: () => "tr",
         setEnhancedConversionData: data => conversionData.push(plain(data)),
@@ -55,7 +56,8 @@ test("submitLead sends attribution and consent, then reuses the API event ID for
   assert.equal(request.body.attribution.current.utm_source, "google");
   assert.match(request.body.eventId, /^[A-Za-z0-9-]{8,64}$/);
   assert.deepEqual(client.tracking, [[
-    "generate_lead", { project: "La Joya", form: "lead" }, { eventId: request.body.eventId },
+    // ölçümde proje kısa adla (1.12): formun "La Joya" yazısı → la-joya
+    "generate_lead", { project: "la-joya", form: "lead" }, { eventId: request.body.eventId },
   ]]);
   assert.deepEqual(client.conversionData, [{ email: payload.email, phone: payload.phone, locale: "tr" }]);
 });

@@ -73,6 +73,11 @@ const nextConfig: NextConfig = {
     }, {
       source: "/admin/:path*",
       headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    }, {
+      // 360° tur sayfaları proje sayfalarına gömülü; ?p=…&lang=…&site=… ile 15 ayrı adres kanonik olmadan dizine
+      // girebiliyordu. Dizinlenecek sayfa proje sayfası (1.12). follow: tur içindeki proje bağlantıları izlenir.
+      source: "/tours/:path*",
+      headers: [{ key: "X-Robots-Tag", value: "noindex, follow" }],
     }];
   },
 

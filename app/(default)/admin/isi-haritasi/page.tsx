@@ -36,6 +36,8 @@ const CHANNEL_TR: Record<string, string> = {
   Display: "Görüntülü reklam",
   Video: "Video",
   AI: "Yapay zekâ araçları",
+  // Clarity'nin gönderdiği ad (panelde "AiPlatform" diye İngilizce kalıyordu, 1.12)
+  AiPlatform: "Yapay zekâ araçları (ChatGPT vb.)",
   Other: "Diğer",
 };
 const pct = (v: number | null) => (v === null ? "—" : `%${Math.round(v)}`);

@@ -5,6 +5,7 @@
 // gerekmez. Kuyruk SyncState "translate-queue" satırında durur. Sırada beklerken o dilde elle yazılan metin korunur.
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { acquireSyncLock, releaseSyncLock } from "@/lib/sync-lock";
 import { CONTENT_LOCALES, postHtml, type ContentLocale } from "./core";
 import { AUTO_TRANSLATOR, TARGET_LOCALES, isTranslatable, translateFromTurkish, translationConfigured, type TargetLocale } from "./translate";
 import { SCOPES, isScopeKey, type ScopeKey } from "./scopes";
@@ -273,7 +274,27 @@ const jobKey = (j: TranslateJob) => (j.kind === "section" ? `s|${j.scope}|${j.se
  * sonra kaydedilir, deneme sayısı iş başlamadan artar (1.12: tek iş 40 sn+ sürüp işlev 120 sn'de kesilince kuyruk hiç
  * kaydedilmiyor, deneme sayılmıyor, biten bölümler her 10 dakikada yeniden çevriliyordu).
  */
-export async function processTranslationQueue(budgetMs = 50_000) {
+export async function processTranslationQueue(budgetMs = 50_000): Promise<{ done: number; left: number; failed: number; busy?: boolean }> {
+  const first = await loadQueue();
+  if (!first.jobs.length) return { done: 0, left: 0, failed: 0 };
+  // Kilit (1.12 denetimi): 10 dakikalık görev ile paneldeki "şimdi dene" aynı anda çalışınca ikisi aynı kuyruğu okuyup aynı işi
+  // iki kez çeviriyor (çift Gemini isteği, çift günlük satırı) ve biri ötekinin yeni eklediği işi silebiliyordu. Kira 130 sn:
+  // en uzun çalışma (cron 120 sn) bitmeden düşmez; çalışma çökerse kendiliğinden düşer. Kilit tablosuna ulaşılamazsa eskisi gibi.
+  let locked = false;
+  try {
+    if (!(await acquireSyncLock("ceviri", 130_000))) return { done: 0, left: first.jobs.length, failed: 0, busy: true };
+    locked = true;
+  } catch {
+    /* kilitsiz devam */
+  }
+  try {
+    return await processQueueOnce(budgetMs);
+  } finally {
+    if (locked) await releaseSyncLock("ceviri");
+  }
+}
+
+async function processQueueOnce(budgetMs: number) {
   const st = await loadQueue();
   if (!st.jobs.length) return { done: 0, left: 0, failed: 0 };
   const start = Date.now();

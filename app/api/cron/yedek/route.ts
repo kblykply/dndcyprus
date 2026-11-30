@@ -15,7 +15,9 @@ let lastRun = 0;
 function authorized(req: NextRequest) {
   const secret = (process.env.CRON_SECRET || "").trim();
   if (secret) return req.headers.get("authorization") === `Bearer ${secret}`;
-  return /vercel-cron/i.test(req.headers.get("user-agent") || "");
+  // Anahtar yoksa yalnız yerel geliştirmede açık (1.12): önizleme ya da anahtarı silinmiş yayında taklit edilebilen
+  // "vercel-cron" tarayıcı adıyla herkes yedek / sabah özeti e-postası tetikleyebiliyordu.
+  return process.env.NODE_ENV !== "production" && /vercel-cron/i.test(req.headers.get("user-agent") || "");
 }
 
 export async function GET(req: NextRequest) {

@@ -21,6 +21,7 @@ export default async function AdminLoginPage({
   // Promise olan searchParams'i çöz
   const params = (await searchParams) ?? {};
   const hasError = params.error === "1";
+  const tooMany = params.error === "cok";
   const nextPath = params.next || "/admin/bugun";
 
   return (
@@ -41,6 +42,12 @@ export default async function AdminLoginPage({
         {params.sifre === "1" && (
           <div className="mb-5 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800">
             Şifren kaydedildi. Şimdi kullanıcı adın ve yeni şifrenle giriş yap.
+          </div>
+        )}
+
+        {tooMany && (
+          <div className="mb-5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            Çok fazla hatalı deneme yapıldı. Güvenlik için giriş 15 dakika kapalı; sonra yeniden deneyin.
           </div>
         )}
 

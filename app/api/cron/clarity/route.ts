@@ -16,7 +16,9 @@ let lastRun = 0;
 function authorized(req: NextRequest) {
   const secret = (process.env.CRON_SECRET || "").trim();
   if (secret) return req.headers.get("authorization") === `Bearer ${secret}`;
-  return /vercel-cron/i.test(req.headers.get("user-agent") || "");
+  // Anahtar yoksa yalnız yerel geliştirmede açık (1.12): önizleme ya da anahtarı silinmiş yayında taklit edilebilen
+  // "vercel-cron" tarayıcı adıyla herkes yedek / sabah özeti e-postası tetikleyebiliyordu.
+  return process.env.NODE_ENV !== "production" && /vercel-cron/i.test(req.headers.get("user-agent") || "");
 }
 
 export async function GET(req: NextRequest) {
@@ -34,7 +36,8 @@ export async function GET(req: NextRequest) {
   try {
     const r = await syncClarity(day);
     if (!r.saved.length) lastRun = 0;
-    return NextResponse.json({ ok: r.saved.length > 0, day, saved: r.saved.length, errors: r.errors.length });
+    // hiçbir şey kaydedilemediyse (Clarity 429/401) 502: Vercel görev günlüğünde başarılı görünüp gözden kaçmasın (1.12)
+    return NextResponse.json({ ok: r.saved.length > 0, day, saved: r.saved.length, errors: r.errors.length }, { status: r.saved.length ? 200 : 502 });
   } catch (error) {
     const e = error as { code?: unknown; name?: unknown } | null;
     console.error("CLARITY_SYNC_ERROR", { code: e?.code, name: e?.name });

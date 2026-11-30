@@ -2,7 +2,7 @@
 // Tüm formların ortak gönderimi: kaynak bilgisi + izin bayrakları ile /api/contact'a POST,
 // başarıda generate_lead (Meta Pixel ve CAPI aynı eventId ile tekilleştirilir).
 
-import { localeFromPath, readConsent, setEnhancedConversionData, track } from "./analytics";
+import { PROJECTS, localeFromPath, readConsent, setEnhancedConversionData, track } from "./analytics";
 import { getAttribution } from "./attribution";
 
 export type LeadPayload = {
@@ -91,11 +91,23 @@ export async function submitLead(payload: LeadPayload): Promise<LeadSubmitResult
         locale: localeFromPath(location.pathname),
       });
     }
-    track("generate_lead", { project: payload.project, form: payload.form }, { eventId });
+    track("generate_lead", { project: projectSlugOf(payload.project), form: payload.form }, { eventId });
   } catch {
     // ölçüm hatası kullanıcıya yansımaz
   }
   retryIds.delete(retryKey); // başarılı: aynı içerik bilerek yeniden gönderilirse yeni talep sayılır
 
   return { ok: true };
+}
+
+/**
+ * Ölçüm olayında proje hep kısa adla (lagoon-verde): proje sayfası formu kısa adı, ana sayfa formu görünen adı ("Lagoon Verde")
+ * gönderdiği için GA4 / Meta raporlarında aynı proje iki satıra bölünüyordu (1.12). Bilinmeyen değer olduğu gibi kalır.
+ */
+export function projectSlugOf(project: string | undefined) {
+  const v = (project || "").trim();
+  if (!v) return undefined;
+  if (Object.prototype.hasOwnProperty.call(PROJECTS, v)) return v;
+  const hit = Object.entries(PROJECTS).find(([, name]) => name.toLocaleLowerCase("tr") === v.toLocaleLowerCase("tr"));
+  return hit ? hit[0] : v;
 }

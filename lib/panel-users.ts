@@ -94,12 +94,19 @@ export async function updatePanelUsers<R>(fn: (users: PanelUser[]) => R | Promis
   );
 }
 
+let dummyHash: Promise<string> | undefined;
+
 /** Giriş: etkin kullanıcı ve doğru şifre → oturum bilgisi (son giriş zamanı kilitli yazılır; bu arada kapatıldıysa giriş olmaz) */
 export async function authenticatePanelUser(username: string, password: string) {
   const u = cleanUsername(username);
   if (!u || !password) return null;
   const found = (await loadPanelUsers()).find((x) => x.user === u && x.active);
-  if (!found || !(await checkPassword(password, found.hash))) return null;
+  // Kullanıcı yoksa da aynı süre şifre denenir: yanıt süresinden hangi kullanıcı adının var olduğu anlaşılmasın (1.12)
+  if (!found) {
+    await checkPassword(password, await (dummyHash ??= hashPassword(randomBytes(12).toString("hex"))));
+    return null;
+  }
+  if (!(await checkPassword(password, found.hash))) return null;
   const hash = found.hash;
   return updatePanelUsers((users) => {
     const now = users.find((x) => x.user === u);

@@ -129,6 +129,8 @@ function onDocumentClick(e: MouseEvent) {
   // 1) Açık işaretleme: data-track="<olay>" (+ data-track-label)
   const tracked = target.closest<HTMLElement>("[data-track]");
   const name = tracked?.dataset.track || "";
+  // data-track="none": satış dışı iletişim (ör. La Joya / DND Reserve tatil rezervasyon hattı) dönüşüm sayılmaz (1.12)
+  if (tracked && name === "none") return;
   if (tracked && isTrackEventName(name)) {
     const label = tracked.dataset.trackLabel || undefined;
     track(name, {

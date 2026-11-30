@@ -119,6 +119,22 @@ export const CHANNEL_TR: Record<string, string> = {
   "Organic Maps": "Haritalar",
   Unassigned: "Atanmamış",
   SMS: "SMS",
+  // GA4'ün 2026'da eklediği kanal (chatgpt.com / ai-assistant); panelde İngilizce kalıyordu (1.12)
+  "AI Assistant": "Yapay zekâ asistanları (ChatGPT vb.)",
+};
+
+/** GA4 şehir adlarını İngilizce verir ("Istanbul", "Famagusta"); panelde Türkçe adları (1.12). Listede olmayan olduğu gibi kalır. */
+export const CITY_TR: Record<string, string> = {
+  Istanbul: "İstanbul", Izmir: "İzmir", Izmit: "İzmit", Eskisehir: "Eskişehir", Diyarbakir: "Diyarbakır", Sanliurfa: "Şanlıurfa",
+  Canakkale: "Çanakkale", Mugla: "Muğla", Tekirdag: "Tekirdağ", Corlu: "Çorlu", Kutahya: "Kütahya", Usak: "Uşak", Nigde: "Niğde",
+  Nevsehir: "Nevşehir", Kirsehir: "Kırşehir", Kirikkale: "Kırıkkale", Corum: "Çorum", Agri: "Ağrı", Mus: "Muş", Igdir: "Iğdır",
+  Bingol: "Bingöl", Gumushane: "Gümüşhane", Karabuk: "Karabük", Duzce: "Düzce", Sirnak: "Şırnak", Elazig: "Elazığ",
+  Kahramanmaras: "Kahramanmaraş", Adiyaman: "Adıyaman", Balikesir: "Balıkesir", Aydin: "Aydın",
+  Famagusta: "Gazimağusa", Nicosia: "Lefkoşa", Kyrenia: "Girne", Morphou: "Güzelyurt", Trikomo: "İskele", Iskele: "İskele",
+  Lefka: "Lefke", Larnaca: "Larnaka", Limassol: "Limasol", Paphos: "Baf",
+  London: "Londra", Warsaw: "Varşova", Krakow: "Krakov", Moscow: "Moskova", "Saint Petersburg": "St. Petersburg",
+  Munich: "Münih", Cologne: "Köln", Vienna: "Viyana", Brussels: "Brüksel", Athens: "Atina", Rome: "Roma", Tehran: "Tahran",
+  Kyiv: "Kiev", Bucharest: "Bükreş", Copenhagen: "Kopenhag", Lisbon: "Lizbon", Prague: "Prag", Belgrade: "Belgrad",
 };
 
 export const DEVICE_TR: Record<string, string> = { mobile: "Telefon", desktop: "Bilgisayar", tablet: "Tablet", "smart tv": "Akıllı TV" };

@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { Activity, Clock3, Eye, MousePointerClick, Radio, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { ensurePanelSession } from "@/lib/admin-auth";
-import { CHANNEL_TR, DEVICE_TR, EVENT_TR, ga4Configured, ga4PropertyId, ga4Range, ga4Report, ga4ServiceEmail, ga4TimeKey, type Ga4Report, type Ga4Result } from "@/lib/ga4";
+import { CHANNEL_TR, CITY_TR, DEVICE_TR, EVENT_TR, ga4Configured, ga4PropertyId, ga4Range, ga4Report, ga4ServiceEmail, ga4TimeKey, type Ga4Report, type Ga4Result } from "@/lib/ga4";
 import { inRange, overviewPeriod, periodBuckets } from "@/lib/lead-stats";
 import { isSalesLead } from "@/lib/lead-status";
 import { AreaChart, BarList, ChartCard, Donut, Empty } from "../charts";
@@ -237,7 +237,7 @@ export default async function TrafficPage(props: { searchParams?: Promise<{ done
         <ChartCard title="Şehirler" sub="Ziyaretçi">
           <div className="max-h-[360px] overflow-y-auto pr-1">
             <BarList
-              items={rowsOf(cities).map((r) => ({ key: r.dims[0] || "?", label: r.dims[0] && r.dims[0] !== "(not set)" ? r.dims[0] : "Bilinmiyor", count: r.vals[0] }))}
+              items={rowsOf(cities).map((r) => ({ key: r.dims[0] || "?", label: r.dims[0] && r.dims[0] !== "(not set)" ? (CITY_TR[r.dims[0]] ?? r.dims[0]) : "Bilinmiyor", count: r.vals[0] }))}
               color="#7c3aed"
             />
           </div>
