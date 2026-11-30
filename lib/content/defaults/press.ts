@@ -27,7 +27,7 @@ export const PRESS_DEFAULTS: PressRecord[] = [
   {
     "id": "genctv-2026-11-18",
     "outlet": "Kıbrıs Genç TV",
-    "url": "https://www.youtube.com/watch?v=wcKVmNq05PA",
+    "url": "https://www.facebook.com/genctvkibris/videos/1824013762175367/",
     "date": "2026-11-18",
     "cover": "/news/genctv-perspektif-ikili.webp",
     "title": {
