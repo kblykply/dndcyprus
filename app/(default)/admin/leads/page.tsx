@@ -141,7 +141,7 @@ function Pagination({ sp, page, pages, total, from, to, size, idp }: { sp: SP; p
           {total} talepten {from}–{to} gösteriliyor
         </span>
         <form method="GET" action="/admin/leads" className="flex items-center gap-1.5">
-          {(["durum", "q", "proje", "kaynak", "donem"] as const).map((k) => (sp[k] ? <input key={k} type="hidden" name={k} value={sp[k]} /> : null))}
+          {(["durum", "q", "proje", "kaynak", "donem", "sorumlu", "mesaj", "takip"] as const).map((k) => (sp[k] ? <input key={k} type="hidden" name={k} value={sp[k]} /> : null))}
           <label htmlFor={idp}>Sayfada</label>
           <span className="relative">
             <AutoSubmitSelect id={idp} name="adet" defaultValue={String(size)} className="h-8 appearance-none rounded-md border border-slate-200 bg-white pl-2.5 pr-7 text-xs text-slate-700">
@@ -482,10 +482,19 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
       </div>
 
       {/* Filtreler */}
-      <form method="GET" action="/admin/leads" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+      <form
+        key={JSON.stringify([f.q, f.proje, f.kaynak, f.donem, f.durum, sp.sorumlu, sp.mesaj, sp.takip])}
+        method="GET"
+        action="/admin/leads"
+        className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center"
+      >
         {f.durum && f.durum !== "tumu" ? <input type="hidden" name="durum" value={f.durum} /> : null}
+        {sp.mesaj ? <input type="hidden" name="mesaj" value={sp.mesaj} /> : null}
+        {sp.takip ? <input type="hidden" name="takip" value={sp.takip} /> : null}
         <label className="col-span-2 flex h-10 min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/20 sm:w-80">
-          <Search className="h-[15px] w-[15px] shrink-0 text-slate-400" strokeWidth={1.7} aria-hidden />
+          <button type="submit" aria-label="Ara" className="-m-1 shrink-0 rounded-full p-1 text-slate-400 hover:text-teal-700">
+            <Search className="h-[15px] w-[15px]" strokeWidth={1.7} aria-hidden />
+          </button>
           <input
             type="search"
             name="q"
@@ -573,9 +582,6 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
           Numara vermedi
           <span className="rounded-full bg-slate-100 px-1.5 text-[11px] text-slate-600">{noNumberIds.size}</span>
         </Link>
-        <button type="submit" className="sr-only">
-          Ara
-        </button>
         {hasFilter ? (
           <Link href={qs({ durum: f.durum }, {})} className="col-span-2 px-2 text-sm font-medium text-teal-700 hover:underline sm:col-span-1">
             Filtreleri temizle

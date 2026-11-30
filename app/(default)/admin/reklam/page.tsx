@@ -102,6 +102,7 @@ export default async function AdReportPage(props: { searchParams?: Promise<{ don
                 <Link
                   key={d.key}
                   href={q.toString() ? `/admin/reklam?${q}` : "/admin/reklam"}
+                  scroll={false}
                   role="tab"
                   aria-selected={on}
                   className={`shrink-0 rounded-full px-3.5 py-1.5 font-medium ${on ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}

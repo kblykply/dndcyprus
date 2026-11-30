@@ -263,7 +263,13 @@ export async function pullMetaLeadsLive(): Promise<LiveState> {
   if (r.error && s.error) return { error: `Meta: ${r.error} · Mesajlar: ${s.error}`, at: Date.now() };
   if (r.error) return { error: `Meta formları: ${r.error}`, at: Date.now() };
   // mesaj izni henüz yoksa form çekimi yine çalışır; uyarı mesajın sonuna eklenir
-  return { ok: true, message: s.error ? `${msg} Mesajlar okunamadı: ${s.error}` : msg, at: Date.now() };
+  // yalnız Instagram okunamadıysa bunu açıkça söyle (Messenger güncel; 30.11 düğme testinde "Mesajlar okunamadı" yanıltıcıydı)
+  const msgErr = s.error
+    ? /^Instagram:/.test(s.error) && !s.error.includes("Messenger")
+      ? ` Messenger mesajları güncel; Instagram mesajları Meta'dan okunamadı (${s.error.replace(/^Instagram:\s*/, "")}).`
+      : ` Mesajlar okunamadı: ${s.error}`
+    : "";
+  return { ok: true, message: `${msg}${msgErr}`, at: Date.now() };
 }
 
 const absolute = (d: Date) => {
