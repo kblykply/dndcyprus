@@ -66,7 +66,7 @@ function AgendaRow({ it, pageId, className = "" }: { it: AgendaItem; pageId: str
             WhatsApp
           </a>
         ) : null}
-        <Link href={`/admin/leads?id=${l.id}`} className={pillSoft}>
+        <Link href={`/admin/leads?id=${l.id}#talep`} className={pillSoft}>
           Talebi aç
         </Link>
       </div>
@@ -292,7 +292,7 @@ export default async function TodayPage() {
               <ul className="mt-4 divide-y divide-slate-100">
                 {next.map((l) => (
                   <li key={l.id} className="py-2.5">
-                    <Link href={`/admin/leads?id=${l.id}`} className="block hover:text-[#0d6570]">
+                    <Link href={`/admin/leads?id=${l.id}#talep`} className="block hover:text-[#0d6570]">
                       <span className="block text-xs text-slate-500">{[followUpLabel(l.followUpAt, now), l.assignee].filter(Boolean).join(" · ")}</span>
                       <span className="block truncate text-[14px] font-semibold text-slate-900">{l.name}</span>
                     </Link>

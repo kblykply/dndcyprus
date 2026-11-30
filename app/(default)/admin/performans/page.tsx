@@ -268,26 +268,37 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
                   const lead = m.l ? leadOf.get(m.l) : undefined;
                   const st = lead ? statusInfo(lead.status) : null;
                   return (
-                    <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-3 text-sm">
-                      <span className="min-w-0">
-                        {lead ? (
-                          <Link href={`/admin/leads?id=${lead.id}`} className="font-semibold text-slate-900 underline-offset-2 hover:underline">
-                            {lead.name || "İsimsiz"}
+                    <li key={m.id}>
+                      {(() => {
+                        const row = (
+                          <>
+                            <span className="min-w-0">
+                              <span className={`font-semibold ${lead ? "text-slate-900 group-hover:text-[#0d6570]" : "text-slate-500"}`}>
+                                {lead ? lead.name || "İsimsiz" : "Talebe bağlı değil"}
+                              </span>
+                              <span className="ml-2 text-xs text-slate-500">
+                                {m.c === "i" ? "Instagram" : "Messenger"} · ilk mesaj {when(m.f)}
+                                {isWorkTime(m.f) ? "" : " · mesai dışı"}
+                              </span>
+                            </span>
+                            {st ? (
+                              <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${st.pill}`}>
+                                <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
+                                {st.label}
+                              </span>
+                            ) : null}
+                          </>
+                        );
+                        const cls = "flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-xl px-2 py-3 text-sm";
+                        // bütün satır tıklanır; Satış Talepleri doğrudan kişinin kartına iner (#talep)
+                        return lead ? (
+                          <Link href={`/admin/leads?id=${lead.id}#talep`} className={`group ${cls} hover:bg-slate-50`}>
+                            {row}
                           </Link>
                         ) : (
-                          <span className="font-semibold text-slate-500">Talebe bağlı değil</span>
-                        )}
-                        <span className="ml-2 text-xs text-slate-500">
-                          {m.c === "i" ? "Instagram" : "Messenger"} · ilk mesaj {when(m.f)}
-                          {isWorkTime(m.f) ? "" : " · mesai dışı"}
-                        </span>
-                      </span>
-                      {st ? (
-                        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium ${st.pill}`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
-                          {st.label}
-                        </span>
-                      ) : null}
+                          <div className={cls}>{row}</div>
+                        );
+                      })()}
                     </li>
                   );
                 })}

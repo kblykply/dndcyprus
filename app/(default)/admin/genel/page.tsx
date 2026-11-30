@@ -146,7 +146,7 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
               const late = followUpState(l.followUpAt, now) === "gecikti";
               return (
                 <li key={l.id}>
-                  <Link href={`/admin/leads?id=${l.id}`} className="flex items-start gap-3 rounded-2xl border border-slate-200 p-3 hover:border-teal-300 hover:bg-teal-50/40">
+                  <Link href={`/admin/leads?id=${l.id}#talep`} className="flex items-start gap-3 rounded-2xl border border-slate-200 p-3 hover:border-teal-300 hover:bg-teal-50/40">
                     <AlarmClock className={`mt-0.5 h-4 w-4 shrink-0 ${late ? "text-red-500" : "text-amber-500"}`} aria-hidden />
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] font-medium text-slate-900">{l.name}</span>
@@ -234,7 +234,7 @@ export default async function OverviewPage(props: { searchParams?: Promise<{ don
                 const { date, time } = cyprusDateTime(l.createdAt);
                 return (
                   <li key={l.id}>
-                    <Link href={`/admin/leads?id=${l.id}`} className="flex items-center gap-3 py-2.5 hover:bg-slate-50/60">
+                    <Link href={`/admin/leads?id=${l.id}#talep`} className="flex items-center gap-3 py-2.5 hover:bg-slate-50/60">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#eef5f6] text-xs font-semibold uppercase text-[#0d6570]">
                         {l.name
                           .split(/\s+/)
