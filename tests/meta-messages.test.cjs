@@ -430,3 +430,32 @@ test("30.11 audit: a conversation list cut at the page limit continues from Meta
   assert.equal(db.state.backfill.messenger, undefined);
   assert.equal(seen(), 525);
 });
+
+test("30.11 audit: a cursor Meta keeps rejecting is dropped after 5 tries and never shows as a panel error", async () => {
+  const db = fakePrisma();
+  const page = { id: PAGE, name: "DND Cyprus" };
+  const all = Array.from({ length: 525 }, (_, i) => {
+    const u = { id: `q${i}`, name: `Kişi ${i}` };
+    return conv(`q${i}`, 60_000 + i * 1000, [u, page], [msg(`qm${i}`, u, "Merhaba", 60_000 + i * 1000)]);
+  });
+  const base = graphFetch({ messenger: [], instagram: [] });
+  const fetch = async (url, init) => {
+    const u = new URL(String(url));
+    if (u.pathname.endsWith(`/${PAGE}/conversations`) || u.searchParams.get("cur")) {
+      if (u.searchParams.get("platform") === "instagram") return Response.json({ data: [] });
+      if (u.searchParams.get("after") === "500" && u.searchParams.get("platform")) return Response.json({ error: { message: "Invalid cursor", code: 100 } }, { status: 400 });
+      const start = Number(u.searchParams.get("after") || u.searchParams.get("cur") || 0);
+      const next = start + 25 < all.length ? `https://graph.facebook.com/v26.0/${PAGE}/conversations?cur=${start + 25}&after=${start + 25}` : undefined;
+      return Response.json({ data: all.slice(start, start + 25), paging: next ? { next } : {} });
+    }
+    return base(url, init);
+  };
+  const m = load({ env: { META_LEADS_TOKEN: "x" }, globals: { fetch, console: { ...console, warn: () => {} } }, prisma: db.prisma });
+  for (let i = 0; i < 4; i++) {
+    const r = await m.syncMetaMessages();
+    assert.equal(r.error ?? null, null);
+    assert.equal(db.state.backfill.messenger.tries, i + 1);
+  }
+  await m.syncMetaMessages();
+  assert.equal(db.state.backfill.messenger, undefined);
+});

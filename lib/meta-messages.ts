@@ -44,7 +44,7 @@ export type MetaMsgState = {
   /** platform başına: bu zamandan sonra güncellenen sohbetlere bakılır */
   lastTs?: Partial<Record<MsgPlatform, number>>;
   /** liste sınırda kesildiyse kalan eski sohbetlerin devam imleci (sonraki çalışmalar oradan sürer; 30.11) */
-  backfill?: Partial<Record<MsgPlatform, { after: string; since: number }>>;
+  backfill?: Partial<Record<MsgPlatform, { after: string; since: number; tries?: number }>>;
   inserted?: number;
   updated?: number;
   merged?: number;
@@ -209,12 +209,12 @@ const LIST = {
  * `since` sonrasında güncellenen sohbetler (Meta yeniden eskiye verir; sınıra gelince durulur). Süre sınırına yaklaşınca
  * eldekiyle döner (ilk geçmiş aktarımında en yeni sohbetler alınmış olur).
  */
-async function recentConversations(pageId: string, token: string, platform: MsgPlatform, since: number, deadline = Number.POSITIVE_INFINITY, after?: string) {
+async function recentConversations(pageId: string, token: string, platform: MsgPlatform, since: number, deadline = Number.POSITIVE_INFINITY, after?: string, maxPages = 20) {
   const out: GraphConv[] = [];
   const cfg = LIST[platform];
   let next: string | null = null;
   let done = false;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < maxPages; i++) {
     if (i > 0 && Date.now() > deadline - cfg.timeout) break;
     const page: { data?: GraphConv[]; paging?: { next?: string } } =
       i === 0
@@ -530,17 +530,26 @@ async function syncMetaMessagesOnce(): Promise<MetaMsgState & { ok: boolean }> {
           // yer imi önce kaydedilir: eski sayfa okunurken hata olursa (ör. Meta zaman aşımı) kaybolmasın
           if (carry) backfill[t.platform] = carry;
           if (carry && complete && Date.now() < deadline - 30_000) {
-            const old = await recentConversations(page.id, pageToken, t.platform, carry.since, deadline, carry.after);
-            let done = true;
-            for (const conv of old.list) {
-              if (Date.now() > deadline || budget.left <= 0) {
-                done = false;
-                break;
+            // eski sohbetler küçük parçalarla okunur (Messenger 2, Instagram 5 sayfa): her turda işlenebilecek kadar. Parça yarıda
+            // kalırsa aynı imleçten yeniden denenir (işlenenler tekrar not açmaz); 5 denemede ilerlemezse ya da imleç Meta'da
+            // geçersizse yer imi bırakılır — sonsuza dek aynı yeri denemesin, hata da panelde kalıcı "okunamadı" yazdırmasın (30.11)
+            const cur = carry;
+            try {
+              const old = await recentConversations(page.id, pageToken, t.platform, cur.since, deadline, cur.after, t.platform === "instagram" ? 5 : 2);
+              let done = true;
+              for (const conv of old.list) {
+                if (Date.now() > deadline || budget.left <= 0) {
+                  done = false;
+                  break;
+                }
+                await process(conv);
               }
-              await process(conv);
+              carry = done ? (old.after ? { after: old.after, since: cur.since } : undefined) : { ...cur, tries: (cur.tries ?? 0) + 1 };
+            } catch (e) {
+              console.warn("META_BACKFILL", t.platform, messageError(e));
+              carry = { ...cur, tries: (cur.tries ?? 0) + 1 };
             }
-            // yarıda kaldıysa aynı imleçten yeniden (işlenenler tekrar not açmaz); bittiyse sıradaki imleç ya da tamam
-            if (done) carry = old.after ? { after: old.after, since: carry.since } : undefined;
+            if (carry && (carry.tries ?? 0) >= 5) carry = undefined;
           }
           if (carry) backfill[t.platform] = carry;
           else delete backfill[t.platform];

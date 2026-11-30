@@ -1,5 +1,5 @@
 // lib/admin-auth.ts — panel sunucu eylemleri için ortak oturum ve "yazan" bilgisi (yalnız sunucu)
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ADMIN_SESSION_COOKIE, ADMIN_SESSION_MAX_AGE, readAdminSession, type AdminSession } from "./admin-session";
 import { panelUserStillValid } from "./panel-users";
@@ -32,7 +32,9 @@ export async function ensurePanelSession(store: CookieStore, login: string) {
   const value = store.get(ADMIN_SESSION_COOKIE)?.value;
   if (!(await readAdminSession(value))) redirect(login);
   if (!(await activeAdminSession(value))) {
-    const next = new URL(login, "https://panel.invalid").searchParams.get("next") || "/admin/bugun";
+    // girişten sonra tam olarak istenen sayfaya (sorgusuyla, ör. ?id=123) dönülsün: middleware'in eklediği yol; yoksa sayfanın verdiği
+    const asked = (await headers()).get("x-admin-path");
+    const next = asked?.startsWith("/admin") ? asked : new URL(login, "https://panel.invalid").searchParams.get("next") || "/admin/bugun";
     redirect(`/admin/logout?${new URLSearchParams({ next })}`);
   }
 }

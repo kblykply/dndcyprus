@@ -3,15 +3,38 @@
 
 import type { ReactNode, SelectHTMLAttributes, ButtonHTMLAttributes } from "react";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
 /** Seçim değişince bulunduğu formu gönderir (durum, proje, kaynak, dönem) */
 export function AutoSubmitSelect(props: SelectHTMLAttributes<HTMLSelectElement> & { children: ReactNode }) {
-  return <select {...props} onChange={(e) => e.currentTarget.form?.requestSubmit()} />;
+  // değer anahtarda: adres değişince (ör. Filtreleri temizle, menüden Satış Talepleri) Next bileşeni yeniden kurmaz ve açılır kutu
+  // eski seçimi gösterirdi ("Sayfada 50" ama liste 10); yeni varsayılan değerle yeniden kurulur (30.11)
+  return <select key={String(props.defaultValue ?? "")} {...props} onChange={(e) => e.currentTarget.form?.requestSubmit()} />;
+}
+
+/** Sayfa, sekme ya da filtre değişince (bileşenler yeniden kurulmaz) seçili satırlar ve sayaç sıfırlanır */
+function useClearOnNavigate(formId: string, after?: () => void) {
+  const q = useSearchParams().toString();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const form = document.getElementById(formId);
+    form?.querySelectorAll<HTMLInputElement>('input[name="ids"]').forEach((c) => (c.checked = false));
+    after?.();
+    form?.dispatchEvent(new Event("change", { bubbles: true }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, formId]);
 }
 
 /** Tablodaki bütün satır kutularını seçer; toplu durum çubuğunda seçili sayısını gösterir */
 export function SelectAll({ formId }: { formId: string }) {
   const ref = useRef<HTMLInputElement>(null);
+  useClearOnNavigate(formId, () => {
+    if (ref.current) ref.current.checked = false;
+  });
   return (
     <input
       ref={ref}
@@ -29,6 +52,7 @@ export function SelectAll({ formId }: { formId: string }) {
 
 export function SelectedCount({ formId }: { formId: string }) {
   const [n, setN] = useState(0);
+  useClearOnNavigate(formId, () => setN(0));
   return (
     <span
       ref={(el) => {

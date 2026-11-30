@@ -155,7 +155,14 @@ export default function AdminShell({ children, waiting, user, role = "admin" }: 
           </button>
         </header>
         {open ? (
-          <div className="fixed inset-x-0 bottom-0 top-[57px] z-20 overflow-y-auto bg-white lg:hidden">
+          // bağlantıya basınca kapanır: yalnız sorgu değişen (ör. talep açıkken Satış Talepleri) ya da aynı sayfaya giden bağlantıda
+          // yol değişmediği için menü açık kalıyordu (30.11)
+          <div
+            className="fixed inset-x-0 bottom-0 top-[57px] z-20 overflow-y-auto bg-white lg:hidden"
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("a")) setOpen(false);
+            }}
+          >
             <Nav pathname={pathname} waiting={waiting} user={user} role={role} />
           </div>
         ) : null}
