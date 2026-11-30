@@ -86,3 +86,18 @@ test("submitLead preserves a successful form result when analytics fails", async
   const client = submitHarness({ trackingThrows: true });
   assert.deepEqual(plain(await client.submitLead(payload)), { ok: true });
 });
+
+test("submitLead reuses the event ID when the same form is retried after a failure, and starts fresh after success (1.12)", async () => {
+  let fail = true;
+  const client = submitHarness({ consent: { ads: true }, fetch: () => (fail ? Response.json({ error: "server" }, { status: 500 }) : Response.json({ ok: true })) });
+  assert.equal((await client.submitLead(payload)).ok, false);
+  fail = false;
+  assert.equal((await client.submitLead(payload)).ok, true);
+  assert.equal(client.requests[1].body.eventId, client.requests[0].body.eventId);
+  assert.equal((await client.submitLead(payload)).ok, true);
+  assert.notEqual(client.requests[2].body.eventId, client.requests[1].body.eventId);
+  // farklı içerik: farklı kimlik
+  fail = true;
+  await client.submitLead({ ...payload, phone: "+905551111111" });
+  assert.notEqual(client.requests[3].body.eventId, client.requests[0].body.eventId);
+});

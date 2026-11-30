@@ -135,12 +135,15 @@ export const EVENT_TR: Record<string, string> = {
   view_item: "Proje görüntüleme",
 };
 
-/** Dönem → GA4 tarih aralığı ve zaman serisi boyutu */
-export function ga4Range(period: "30g" | "90g" | "12a" | "tumu") {
+/**
+ * Dönem → GA4 tarih aralığı ve zaman serisi boyutu. Aylık dönemlerde aralık grafiğin ilk ayının 1'inden başlar (firstMonth
+ * "2025-12"): 1.12'ye kadar "364daysAgo" / "2024-01-01" idi; toplam oturum, grafikte görünmeyen günleri de sayıyordu.
+ */
+export function ga4Range(period: "30g" | "90g" | "12a" | "tumu", firstMonth?: string) {
   if (period === "30g") return { dateRanges: [{ startDate: "29daysAgo", endDate: "today" }], timeDim: "date" as const };
   if (period === "90g") return { dateRanges: [{ startDate: "89daysAgo", endDate: "today" }], timeDim: "date" as const };
-  if (period === "12a") return { dateRanges: [{ startDate: "364daysAgo", endDate: "today" }], timeDim: "yearMonth" as const };
-  return { dateRanges: [{ startDate: "2024-01-01", endDate: "today" }], timeDim: "yearMonth" as const };
+  const start = firstMonth && /^\d{4}-\d{2}$/.test(firstMonth) ? `${firstMonth}-01` : period === "12a" ? "364daysAgo" : "2024-01-01";
+  return { dateRanges: [{ startDate: start, endDate: "today" }], timeDim: "yearMonth" as const };
 }
 
 /** GA4 "20261125" / "202611" → panel kova anahtarı "2026-11-25" / "2026-11" */

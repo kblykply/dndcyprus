@@ -8,7 +8,7 @@ function fakeDb({ items = [], overrides = [] } = {}) {
   const state = new Map();
   const logs = [];
   const ov = overrides.map((o, i) => ({ id: i + 1, updatedAt: new Date(), updatedBy: "Yönetici", ...o }));
-  const it = items.map((r, i) => ({ id: i + 1, ...r }));
+  const it = items.map((r, i) => ({ id: i + 1, updatedAt: new Date(1000), ...r }));
   return {
     state, logs, ov, it,
     prisma: {
@@ -22,8 +22,17 @@ function fakeDb({ items = [], overrides = [] } = {}) {
         findMany: async ({ where }) => ov.filter((o) => o.scope === where.scope && where.locale.in.includes(o.locale) && where.path.in.includes(o.path) && o.updatedAt > where.updatedAt.gt && o.updatedBy !== where.NOT.updatedBy),
       },
       contentItem: {
-        findUnique: async ({ where }) => it.find((r) => r.collection === where.collection_key.collection && r.key === where.collection_key.key) ?? null,
-        update: async ({ where, data }) => { Object.assign(it.find((r) => r.id === where.id), J(data)); },
+        findUnique: async ({ where }) => {
+          const r = where.id !== undefined ? it.find((x) => x.id === where.id) : it.find((x) => x.collection === where.collection_key.collection && x.key === where.collection_key.key);
+          return r ? { ...r, data: J(r.data) } : null;
+        },
+        update: async ({ where, data }) => { Object.assign(it.find((r) => r.id === where.id), J(data), { updatedAt: new Date(Date.now() + it.length) }); },
+        updateMany: async ({ where, data }) => {
+          const r = it.find((x) => x.id === where.id && x.updatedAt.getTime() === where.updatedAt.getTime());
+          if (!r) return { count: 0 };
+          Object.assign(r, J(data), { updatedAt: new Date(r.updatedAt.getTime() + 1) });
+          return { count: 1 };
+        },
       },
       contentLog: { create: async ({ data }) => { logs.push(data); } },
     },
@@ -128,4 +137,45 @@ test("queue: deleted item or reverted text leaves the queue without translating"
   FIELDS.tr[0].overridden = true;
   assert.deepEqual(J(q), { done: 2, left: 0, failed: 0 });
   assert.equal(calls, 0);
+});
+
+test("queue: an item saved in the panel while the queue translates is not overwritten (1.12)", async () => {
+  const db = fakeDb({ items: [{ collection: "haber", key: "yarisan", data: { h: { tr: "Başlık", en: "", de: "", ru: "", pl: "" }, img: "/eski.jpg" } }] });
+  let mode = "busy";
+  const m = load(db, async (items) => {
+    if (mode === "busy") return busy();
+    if (mode === "race") {
+      // çeviri sürerken yönetici görseli değiştirip kaydetti
+      db.it[0].data = { ...db.it[0].data, img: "/yeni.jpg" };
+      db.it[0].updatedAt = new Date(db.it[0].updatedAt.getTime() + 5000);
+      mode = "ok";
+    }
+    return ok(items);
+  });
+  const data = J(db.it[0].data);
+  const tr = await m.translateItemData("haber", data, null);
+  await m.enqueueTranslation({ kind: "item", collection: "haber", key: "yarisan", fields: tr.pending, snapshot: tr.snapshot, at: Date.now(), tries: 0 });
+  mode = "race";
+  const q = await m.processTranslationQueue();
+  // kayıt çeviriden sonra yeniden okunur: yöneticinin görseli korunur, çeviri onun üstüne yazılır
+  assert.equal(db.it[0].data.img, "/yeni.jpg");
+  assert.equal(db.it[0].data.h.en, "Başlık [en]");
+  assert.equal(q.left, 0);
+});
+
+test("queue: a section whose Turkish was saved again during translation keeps the new text's translation (1.12)", async () => {
+  const db = fakeDb();
+  let mode = "busy";
+  const m = load(db, async (items) => {
+    if (mode === "busy") return busy();
+    FIELDS.tr[0].value = "Daha yeni soru?"; // çeviri sürerken Türkçe yeniden kaydedildi
+    return ok(items);
+  });
+  FIELDS.tr[0].value = "Yeni soru?";
+  FIELDS.tr[0].overridden = true;
+  await m.enqueueTranslation({ kind: "section", scope: "anasayfa", section: "sss", paths: ["sss.items.0.q"], at: Date.now() - 1000, tries: 0 });
+  mode = "ok";
+  await m.processTranslationQueue();
+  assert.equal(db.ov.filter((o) => o.updatedBy !== "Yönetici" && o.value === "Yeni soru? [en]").length, 0); // eski metnin çevirisi yazılmadı
+  FIELDS.tr[0].value = "Yeni soru?";
 });

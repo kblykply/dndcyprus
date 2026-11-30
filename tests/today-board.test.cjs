@@ -62,13 +62,19 @@ test("meta-msg-view: waiting needs no status change after the message; labels an
       c: { l: 3, t: 3, f: NOW.getTime() - 1 * DAY, r: 30 * 60_000 },
       d: { l: 4, t: 4, f: NOW.getTime() - DAY, r: null, a: null },
       eski: { l: 5, t: 5, f: NOW.getTime() - 40 * DAY, r: 1000 },
+      // Cumartesi 09:30'da geldi, 1 mesai saati dolmadı: sayılmaz
+      bekleyen: { l: 6, t: 6, f: NOW.getTime() - 30 * 60_000, r: null, a: null },
+      // ekip yazdı ama ilk yanıt süresi bilinmiyor: yanıtlı sayılır, süre oranına girmez
+      uzun: { l: 7, t: 7, f: NOW.getTime() - 2 * DAY, r: null, a: NOW.getTime() - DAY },
+      // Cumartesi 14:00'te (mesai dışı) geldi, Pazartesi 08:40'ta yanıtlandı: mesai içi oranlara girmez
+      hafta: { l: 8, t: 8, f: Date.parse("2026-11-21T12:00:00Z"), r: Date.parse("2026-11-23T06:40:00Z") - Date.parse("2026-11-21T12:00:00Z") },
     },
   };
   const rs = J(v.replyStats(state, NOW.getTime() - 30 * DAY, NOW.getTime()));
-  assert.equal(rs.conversations, 4);
-  assert.equal(rs.answered, 3);
-  assert.equal(rs.median, 30 * 60_000);
-  assert.equal(rs.withinHourPct, 67);
+  assert.equal(rs.conversations, 6);
+  assert.equal(rs.answered, 5);
+  assert.equal(rs.median, 30 * 60_000); // mesaide gelen 3 yanıt: 10 dk, 30 dk, 3 sa (mesai saatiyle)
+  assert.equal(rs.withinHourPct, 50); // mesaide gelen 4 sohbetin 2'si; hiç yanıtlanmayan da paydada (1.12)
   assert.equal(rs.unanswered, 1);
   // aynı talebin iki sohbeti: en son yazılan
   const map = v.threadsByLead({ convs: { x: { l: 7, t: 10 }, y: { l: 7, t: 20 } } });
@@ -104,6 +110,11 @@ test("today-board: agenda puts waiting chats first, then today's calls, then unc
   ];
   const fn = b.funnel(f, ago(30 * DAY));
   assert.deepEqual(J(fn.steps.map((s) => s.count)), [10, 4, 3, 2, 1]);
+  // numarasız ama durumu değişen mesaj talepleri "Ulaşıldı"yı "Numara bıraktı"dan büyük göstermez (1.12: %150 görünüyordu)
+  const g = [...f, ...Array.from({ length: 6 }, () => lead({ phone: null, form: "meta-mesaj", status: "olumsuz", createdAt: ago(3 * DAY) }))];
+  const steps = b.funnel(g, ago(30 * DAY)).steps.map((s) => s.count);
+  assert.deepEqual(J(steps), [16, 4, 3, 2, 1]);
+  for (let i = 1; i < steps.length; i++) assert.ok(steps[i] <= steps[i - 1]);
   assert.equal(fn.drop.to.key, "numara");
   assert.equal(fn.drop.lostPer100, 60);
 });
@@ -127,6 +138,10 @@ test("today-board: week strip starts on Monday in Cyprus time, greeting follows 
   assert.equal(week[4].past, true);
   assert.equal(week[3].count, 0); // satışa dönen sayılmaz
   assert.equal(week[6].day, 29);
+  // kış saatine geçiş gecesi (25.10.2026 Pazar 23:30 Kıbrıs): pazartesi 19'u başta, her gün bir kez (1.12)
+  const dst = J(b.weekStrip([], new Date("2026-10-25T21:30:00Z")));
+  assert.deepEqual(dst.map((d) => d.day), [19, 20, 21, 22, 23, 24, 25]);
+  assert.deepEqual(dst.map((d) => d.today), [false, false, false, false, false, false, true]);
   assert.equal(b.greeting(NOW), "Günaydın");
   assert.equal(b.greeting(new Date("2026-11-28T17:00:00Z")), "İyi akşamlar");
   const team = J(b.teamLoad(leads, NOW));

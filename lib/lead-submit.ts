@@ -30,11 +30,26 @@ function newEventId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+/**
+ * Aynı form içeriği hata sonrası yeniden gönderilirse aynı eventId kullanılır: kayıt veritabanına düşüp yanıt ağda kaybolduysa
+ * sunucu ikinci kaydı açmaz, Meta'da çift dönüşüm olmaz (1.12; önceden her basışta yeni kimlik üretiliyordu).
+ */
+const retryIds = new Map<string, { id: string; at: number }>();
+const RETRY_MS = 30 * 60_000;
+function eventIdFor(payload: LeadPayload) {
+  const key = JSON.stringify([payload.form, payload.name, payload.email, payload.phone ?? "", payload.project ?? "", payload.subject ?? "", payload.message ?? "", payload.unitType ?? ""]);
+  const prev = retryIds.get(key);
+  if (prev && Date.now() - prev.at < RETRY_MS) return { key, id: prev.id };
+  const id = newEventId();
+  retryIds.set(key, { id, at: Date.now() });
+  return { key, id };
+}
+
 export async function submitLead(payload: LeadPayload): Promise<LeadSubmitResult> {
   // Bot: sessizce başarılı say, kaydetme ve ölçme
   if (payload.company && payload.company.trim()) return { ok: true };
 
-  const eventId = newEventId();
+  const { key: retryKey, id: eventId } = eventIdFor(payload);
   const consent = readConsent();
   const consentFlags = { analytics: !!consent?.analytics, ads: !!consent?.ads };
   const pageUrl = `${location.origin}${location.pathname}${location.search}`;
@@ -80,6 +95,7 @@ export async function submitLead(payload: LeadPayload): Promise<LeadSubmitResult
   } catch {
     // ölçüm hatası kullanıcıya yansımaz
   }
+  retryIds.delete(retryKey); // başarılı: aynı içerik bilerek yeniden gönderilirse yeni talep sayılır
 
   return { ok: true };
 }

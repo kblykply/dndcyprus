@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { ensurePanelSession } from "@/lib/admin-auth";
 import { CHANNEL_TR, DEVICE_TR, EVENT_TR, ga4Configured, ga4PropertyId, ga4Range, ga4Report, ga4ServiceEmail, ga4TimeKey, type Ga4Report, type Ga4Result } from "@/lib/ga4";
 import { inRange, overviewPeriod, periodBuckets } from "@/lib/lead-stats";
+import { isSalesLead } from "@/lib/lead-status";
 import { AreaChart, BarList, ChartCard, Donut, Empty } from "../charts";
 import PeriodTabs from "../PeriodTabs";
 import { pageLabelText } from "@/lib/page-label";
@@ -108,7 +109,10 @@ export default async function TrafficPage(props: { searchParams?: Promise<{ done
   }
 
   const now = new Date();
-  const { dateRanges, timeDim } = ga4Range(period);
+  // GA4 aralığı grafiğin kovalarıyla aynı aydan başlar; talep sayısı Genel Bakış gibi satış dışı hariç (1.12)
+  const all = (await prisma.contactMessage.findMany({ select: { createdAt: true, status: true } })).filter(isSalesLead);
+  const b = periodBuckets(period, now, all);
+  const { dateRanges, timeDim } = ga4Range(period, b.granularity === "month" ? b.keys[0]?.key : undefined);
   const [totals, series, channels, sources, pages, countries, cities, devices, events, live] = await Promise.all([
     ga4Report({ dateRanges, metrics: ["activeUsers", "newUsers", "sessions", "screenPageViews", "engagementRate", "averageSessionDuration"].map((name) => ({ name })) }),
     ga4Report({ dateRanges, dimensions: [{ name: timeDim }], metrics: [{ name: "sessions" }], orderBys: [{ dimension: { dimensionName: timeDim } }], limit: 500 }),
@@ -129,8 +133,6 @@ export default async function TrafficPage(props: { searchParams?: Promise<{ done
     ga4Report({ metrics: [{ name: "activeUsers" }] }, "runRealtimeReport"),
   ]);
 
-  const all = await prisma.contactMessage.findMany({ select: { createdAt: true } });
-  const b = periodBuckets(period, now, all);
   const leadsInPeriod = inRange(all, b.from).length;
   const t = totals.ok ? totals.data.totals : [];
   const sessions = t[2] ?? 0;
@@ -167,7 +169,7 @@ export default async function TrafficPage(props: { searchParams?: Promise<{ done
           label="Talebe dönüşüm"
           value={sessions ? `%${((siteContacts / sessions) * 100).toFixed(2).replace(".", ",")}` : "—"}
           icon={<MousePointerClick className="h-5 w-5" strokeWidth={1.8} aria-hidden />}
-          sub={`${fmt(evCount("generate_lead"))} form + ${fmt(siteContacts - evCount("generate_lead"))} WhatsApp/telefon/e-posta · ${fmt(sessions)} oturum · panelde tüm kaynaklardan ${fmt(leadsInPeriod)} talep`}
+          sub={`${fmt(evCount("generate_lead"))} form + ${fmt(siteContacts - evCount("generate_lead"))} WhatsApp/telefon/e-posta · ${fmt(sessions)} oturum · panelde tüm kaynaklardan ${fmt(leadsInPeriod)} satış talebi`}
         />
         <Kpi
           label="Şu an sitede"

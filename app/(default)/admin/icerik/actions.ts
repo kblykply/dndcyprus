@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { contentEditor } from "@/lib/admin-auth";
 import { CONTENT_LOCALES, applyOverrides, fieldLabel, getAt, listOperation, listSources, postHtml, youtubeIdOf, type ContentLocale, type ListOp } from "@/lib/content/core";
 import { AUTO_TRANSLATOR, translateFromTurkish, translationConfigured } from "@/lib/content/translate";
+import { hashesOf, itemFormValues, mergeUntouched, parseBase } from "@/lib/content/item-merge";
 import { enqueueTranslation, processTranslationQueue, translateItemData, translateSectionFields, type Changed } from "@/lib/content/translate-jobs";
 import { SCOPES, isScopeKey, type ScopeDef, type ScopeKey } from "@/lib/content/scopes";
 import { COLLECTIONS, allRoutes, ensureSeeded, isCollectionKey, sectionFields, slugify } from "@/lib/content/admin";
@@ -300,10 +301,32 @@ export async function saveItem(_prev: ItemFormState, formData: FormData): Promis
   let key = existing;
   const prevRow = existing ? await prisma.contentItem.findUnique({ where: { collection_key: { collection, key: existing } } }) : null;
   if (existing && !prevRow) return failed("Kayıt bulunamadı (silinmiş olabilir).", formData);
+  const idef = COLLECTIONS[collection];
+  // form açıkken kayıt değiştiyse (çeviri kuyruğu diğer dilleri doldurdu, başka biri kaydetti) yöneticinin dokunmadığı alanlarda
+  // güncel değer korunur (1.12: açık form, kuyruğun yazdığı çevirileri boş değerlerle siliyordu)
+  const base = prevRow ? parseBase(formData.get("$base")) : null;
+  if (prevRow && base) {
+    const mine: Record<string, string> = {};
+    for (const k of Object.keys(base)) mine[k] = String(formData.get(k) ?? "");
+    mergeUntouched(idef, data, base, mine, prevRow.data as Record<string, unknown>);
+  }
   const tr = await translateItemData(collection, data, (prevRow?.data ?? null) as Record<string, unknown> | null);
   if (existing) {
-    const row = prevRow!;
-    await prisma.contentItem.update({ where: { id: row.id }, data: { data: { ...(data as object), id: existing }, published, updatedBy: author } });
+    // çeviri 10–40 sn sürebilir: yazım, okunduğundan beri değişmediyse yapılır; değiştiyse yeniden birleştirilir
+    let row = prevRow!;
+    for (let attempt = 0; ; attempt++) {
+      const w = await prisma.contentItem.updateMany({
+        where: { id: row.id, updatedAt: row.updatedAt },
+        data: { data: { ...(data as object), id: existing }, published, updatedBy: author },
+      });
+      if (w.count) break;
+      const fresh = await prisma.contentItem.findUnique({ where: { id: row.id } });
+      if (!fresh) return failed("Kayıt bu sırada silindi.", formData);
+      if (attempt >= 2) return failed("Kayıt bu sırada başka yerden değiştirildi; sayfayı yenileyip yeniden kaydedin.", formData);
+      const rowData = row.data as Record<string, unknown>;
+      mergeUntouched(idef, data, hashesOf(idef, rowData), itemFormValues(idef, data), fresh.data as Record<string, unknown>);
+      row = fresh;
+    }
   } else {
     const baseKey = slugify(COLLECTIONS[collection].keyFrom(data)) || `${collection}-${Date.now()}`;
     key = baseKey;

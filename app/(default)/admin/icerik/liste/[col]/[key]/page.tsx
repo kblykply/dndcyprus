@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { ensurePanelSession } from "@/lib/admin-auth";
-import { CONTENT_LOCALES } from "@/lib/content/core";
+import { baseOf, itemFormValues } from "@/lib/content/item-merge";
 import { COLLECTIONS, isCollectionKey, listItems } from "@/lib/content/admin";
 import ItemForm from "../../../ItemForm";
 import { translationConfigured } from "@/lib/content/translate";
@@ -24,16 +24,9 @@ export default async function ItemPage({ params }: { params: Promise<{ col: stri
   const item = isNew ? null : items.find((i) => i.key === key);
   if (!isNew && !item) notFound();
 
-  const initial: Record<string, string> = {};
   const d = (item?.data ?? {}) as Record<string, unknown>;
-  for (const f of def.shared) initial[f.key] = String(d[f.key] ?? (f.kind === "date" && isNew ? new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Famagusta" }) : ""));
-  for (const f of def.perLocale) {
-    const per = (d[f.key] ?? {}) as Record<string, unknown>;
-    for (const l of CONTENT_LOCALES) {
-      const v = per[l];
-      initial[`${l}.${f.key}`] = Array.isArray(v) ? v.join(", ") : String(v ?? "");
-    }
-  }
+  const initial = itemFormValues(def, d);
+  if (isNew) for (const f of def.shared) if (f.kind === "date" && !initial[f.key]) initial[f.key] = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Famagusta" });
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -54,6 +47,7 @@ export default async function ItemPage({ params }: { params: Promise<{ col: stri
           shared={def.shared}
           perLocale={def.perLocale}
           initial={initial}
+          base={isNew ? "" : baseOf(initial)}
           published={item ? item.published : true}
           uploadEnabled={blobUploadConfigured()}
           autoTranslate={translationConfigured()}

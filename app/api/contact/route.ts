@@ -141,6 +141,18 @@ export async function POST(req: NextRequest) {
   if (eventId && seenEvents.has(eventId)) {
     return NextResponse.json({ ok: true });
   }
+  // başka sunucu örneğine düşen yeniden deneme: aynı eventId ile kayıt zaten varsa ikinci kayıt/e-posta/dönüşüm yok (1.12)
+  if (eventId && (process.env.DATABASE_URL || "").trim()) {
+    try {
+      const dup = await prisma.contactMessage.findFirst({ where: { eventId, createdAt: { gte: new Date(now - 24 * 3600_000) } }, select: { id: true } });
+      if (dup) {
+        rememberEvent(eventId, now);
+        return NextResponse.json({ ok: true });
+      }
+    } catch {
+      // eski şemada eventId sütunu yoksa denetim atlanır
+    }
+  }
 
   const akisLead = {
     name,

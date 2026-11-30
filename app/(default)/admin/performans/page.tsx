@@ -343,7 +343,8 @@ export default async function PerformancePage(props: { searchParams?: Promise<{ 
         uzundur (tek tük çok geç yanıtlar ortalamayı bozmasın diye). Silinen ve &quot;Satış dışı&quot; işaretli taleplerin sohbetleri hesaba girmez. Puan gelen sohbet sayısına bağlı değildir; az sohbetli dönemlerde her
         bölüm kişinin son {BASE_DAYS} günlük kendi düzeyiyle {BALANCE_K} sohbet ağırlığında dengelenir, böylece birkaç sohbetteki tek bir geç cevap
         puanı sarsmaz; sohbet arttıkça dönemin kendi sonucu belirleyici olur. Sayfanın 20 saniye içinde verdiği otomatik yanıtlar (anında yanıt, mesai dışı
-        mesajı) yanıt sayılmaz; son 1 saatte gelen sohbetler henüz puana girmez. Instagram mesajları Meta tarafındaki sorun giderilince hesaba katılır.
+        mesajı) yanıt sayılmaz; yanıt süresi henüz dolmayan sohbetler (mesaide gelen için 1 mesai saati, mesai dışında gelen için ertesi iş günü 10:00) puana girmez.
+        Ekibin yazdığı ama ilk yanıt süresi Meta&apos;dan alınamayan uzun sohbetler yanıtlı sayılır, süre oranlarına girmez. Instagram mesajları Meta tarafındaki sorun giderilince hesaba katılır.
       </p>
     </div>
   );

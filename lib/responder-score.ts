@@ -135,10 +135,20 @@ export function grade(score: number) {
   return { label: "Yetersiz", tone: "rose" };
 }
 
-/** Dönemde ilk mesajı gelen sohbet mi (son 1 saat hariç: yanıtı henüz beklenen sohbet puanı düşürmesin) */
-const inPeriod = (c: ConvMemo, now: number, days: number) => typeof c.f === "number" && c.f >= now - days * DAY && c.f <= now - HOUR;
-
 const answered = (c: ConvMemo) => typeof c.r === "number";
+/** Ekip yazdı ama ilk yanıtın süresi bilinmiyor (Meta sohbetin başını vermedi, 20+ mesaj): yanıtlı sayılır, süre oranlarına girmez */
+const timeUnknown = (c: ConvMemo) => !answered(c) && !!c.a;
+/** Yanıt için tanınan süre: mesaide gelen mesaja 1 mesai saati, mesai dışında gelene ertesi iş günü 10:00 */
+const replyDeadline = (c: ConvMemo) => (isWorkTime(c.f!) ? HOUR : MORNING_GRACE);
+/**
+ * Yanıt süresi henüz dolmamış, ekibin hiç yazmadığı sohbet: puana ve sayılara girmez (1.12: Cuma akşamı gelen mesajlar
+ * Cumartesi 07:00'de "yanıtsız" sayılıp puanı düşürüyordu; eskiden yalnız son 1 saat dışarıda kalıyordu)
+ */
+const pending = (c: ConvMemo, now: number) => !answered(c) && !c.a && workMs(c.f!, now) <= replyDeadline(c);
+
+/** Dönemde ilk mesajı gelen ve yanıt süresi dolan (ya da yanıtlanan) sohbet mi; from null = tüm zamanlar */
+const inPeriod = (c: ConvMemo, now: number, from: number | null) =>
+  typeof c.f === "number" && (from === null || c.f >= from) && c.f <= now && !pending(c, now);
 /** İlk yanıta kadar geçen mesai süresi */
 const workReply = (c: ConvMemo) => workMs(c.f!, c.f! + (c.r as number));
 /** İlk yanıt mesai dışında (kendi zamanında) mı verildi */
@@ -149,10 +159,12 @@ const repliedOffHours = (c: ConvMemo) => answered(c) && !isWorkTime(c.f! + (c.r 
  * kadar yanıt 20 + yanıtsız bırakmama 15, artı mesai dışı katkı (en çok +10). Hepsi oran / medyan: gelen sohbet sayısı puanı
  * tek başına değiştirmez.
  */
-function rawScore(convs: Record<string, ConvMemo>, now: number, days: number) {
-  const list = Object.values(convs).filter((c) => inPeriod(c, now, days));
-  const work = list.filter((c) => isWorkTime(c.f!));
-  const off = list.filter((c) => !isWorkTime(c.f!));
+function rawScore(convs: Record<string, ConvMemo>, now: number, from: number | null) {
+  const list = Object.values(convs).filter((c) => inPeriod(c, now, from));
+  // süre oranları yalnız ilk yanıt süresi bilinen (ya da hiç yanıtlanmayan) sohbetlerden
+  const timed = list.filter((c) => !timeUnknown(c));
+  const work = timed.filter((c) => isWorkTime(c.f!));
+  const off = timed.filter((c) => !isWorkTime(c.f!));
 
   const workTimes = work.filter(answered).map(workReply);
   const workMedian = median(workTimes);
@@ -160,7 +172,7 @@ function rawScore(convs: Record<string, ConvMemo>, now: number, days: number) {
   const morningOnTime = off.length ? off.filter((c) => answered(c) && workReply(c) <= MORNING_GRACE).length / off.length : null;
   const neverAnswered = list.filter((c) => !answered(c) && !c.a).length;
   // mesai dışı katkı: müşteri mesai dışında beklerken (mesai dışında yazdı ya da mesai bitti) mesaiyi beklemeden cevap verdi mi
-  const waitedOff = list.filter((c) => {
+  const waitedOff = timed.filter((c) => {
     const end = answered(c) ? c.f! + (c.r as number) : now;
     return end - c.f! > workMs(c.f!, end);
   });
@@ -224,7 +236,7 @@ function rawScore(convs: Record<string, ConvMemo>, now: number, days: number) {
     parts,
     stats: {
       conversations: list.length,
-      answered: list.filter(answered).length,
+      answered: list.filter((c) => answered(c) || timeUnknown(c)).length,
       offHours: off.length,
       ownTimeReplies: list.filter(repliedOffHours).length,
       workMedian,
@@ -237,8 +249,8 @@ function rawScore(convs: Record<string, ConvMemo>, now: number, days: number) {
 
 /** Puan: dönemin ham sonucu, az sohbetli bölümlerde kişinin 90 günlük düzeyiyle dengelenmiş (bkz. BALANCE_K) */
 export function responderScore(convs: Record<string, ConvMemo>, now: number, days = 30) {
-  const raw = rawScore(convs, now, days);
-  const base = days < BASE_DAYS ? rawScore(convs, now, BASE_DAYS) : null;
+  const raw = rawScore(convs, now, now - days * DAY);
+  const base = days < BASE_DAYS ? rawScore(convs, now, now - BASE_DAYS * DAY) : null;
   const parts: ScorePart[] = raw.parts.map((p) => {
     const b = base?.parts.find((x) => x.key === p.key);
     if (!b || b.noData) return p;
@@ -255,10 +267,18 @@ export function responderScore(convs: Record<string, ConvMemo>, now: number, day
   };
 }
 
+/**
+ * Bugün / Genel Bakış / sabah özeti için mesaj yanıt özeti: Performans sayfasıyla aynı kural (süre yalnız mesai saatinden,
+ * yanıt süresi dolmamış sohbet sayılmaz). 1.12: bu kartlar duvar saatiyle ölçüyordu; hafta sonu gelen mesaj "1 gün" görünüyordu.
+ */
+export function replySummary(convs: Record<string, ConvMemo>, now: number, from: number | null) {
+  return rawScore(convs, now, from).stats;
+}
+
 /** "Yanıtsız sohbet" sayısının arkasındaki sohbetler (ekip hiç yazmadı), en yeni önce: panelde hangileri olduğu görünsün */
 export function unansweredConvs(convs: Record<string, ConvMemo>, now: number, days = 30) {
   return Object.entries(convs)
-    .filter(([, c]) => inPeriod(c, now, days) && typeof c.r !== "number" && !c.a)
+    .filter(([, c]) => inPeriod(c, now, now - days * DAY) && typeof c.r !== "number" && !c.a)
     .map(([id, c]) => ({ id, l: c.l, f: c.f as number, c: c.c }))
     .sort((a, b) => b.f - a.f);
 }
@@ -271,9 +291,9 @@ export function weeklyTrend(convs: Record<string, ConvMemo>, now: number, weeks 
   for (let w = weeks - 1; w >= 0; w--) {
     const to = now - w * 7 * DAY;
     const from = to - 7 * DAY;
-    // son 1 saatte gelenler henüz sayılmaz (puandaki gibi)
-    const list = Object.values(convs).filter((c) => typeof c.f === "number" && c.f >= from && c.f < Math.min(to, now - HOUR));
-    const work = list.filter((c) => isWorkTime(c.f!));
+    // yanıt süresi dolmamış sohbetler henüz sayılmaz (puandaki gibi)
+    const list = Object.values(convs).filter((c) => typeof c.f === "number" && c.f >= from && c.f < to && c.f <= now && !pending(c, now));
+    const work = list.filter((c) => !timeUnknown(c) && isWorkTime(c.f!));
     const times = work.filter(answered).map(workReply);
     out.push({
       from,

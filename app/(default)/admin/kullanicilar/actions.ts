@@ -78,6 +78,7 @@ export async function resetPassword(formData: FormData) {
     if (!found) return null;
     found.hash = hash;
     found.sessionsFrom = new Date().toISOString(); // eski şifreyle açılmış oturumlar düşer
+    delete found.invite; // şifre yönetici tarafından kondu: açıkta kalan şifre belirleme bağlantısı geçersiz (1.12)
     return found.name;
   });
   if (!name) back({ hata: "Kullanıcı bulunamadı." });
@@ -91,6 +92,7 @@ export async function updateUser(formData: FormData) {
   const op = String(formData.get("op") || "");
   const email = String(formData.get("email") || "").trim().toLowerCase().slice(0, 254);
   if (op === "eposta" && email && !EMAIL_RE.test(email)) back({ hata: "E-posta adresi geçersiz." });
+  let inviteCancelled = false;
   const name = await updatePanelUsers((users) => {
     const i = users.findIndex((u) => u.user === user);
     if (i < 0) return null;
@@ -99,6 +101,11 @@ export async function updateUser(formData: FormData) {
     if (op === "kapat" || op === "ac") found.active = op === "ac";
     // kapatılınca açık oturumlar düşer; sonra yeniden açılsa da eski oturumlar geri gelmez
     if (op === "kapat") found.sessionsFrom = new Date().toISOString();
+    // kapatılan kişinin ya da e-postası düzeltilen kişinin eski şifre belirleme bağlantısı geçersiz (yanlış adrese gitmiş olabilir; 1.12)
+    if (op === "kapat" || (op === "eposta" && (found.email || "") !== email)) {
+      if (found.invite) inviteCancelled = true;
+      delete found.invite;
+    }
     if (op === "eposta") found.email = email || undefined;
     return found.name;
   });
@@ -112,7 +119,9 @@ export async function updateUser(formData: FormData) {
           ? `${name} girişi kapatıldı (açık oturumu da hemen kapandı).`
           : op === "ac"
             ? `${name} girişi açıldı.`
-            : "Kaydedildi.",
+            : inviteCancelled
+              ? "Kaydedildi. Eski şifre belirleme bağlantısı iptal edildi; gerekirse yeni bağlantı gönderin."
+              : "Kaydedildi.",
   });
 }
 

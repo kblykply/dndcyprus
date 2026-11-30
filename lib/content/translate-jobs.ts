@@ -76,6 +76,12 @@ export async function translateSectionFields(scope: ScopeKey, section: string, c
   const label = def.sections.find(([k]) => k === section)?.[1] ?? section;
   const r = await translateFromTurkish(items, `${def.label} page, section "${label}" of www.dndcyprus.com`);
   if (!r.ok) return { count: 0, paths: items.map((i) => i.id), error: r.error };
+  // kuyruktan: çeviri sürerken Türkçesi yeniden kaydedilen alan atlanır, eski metnin çevirisi yenisinin üstüne yazılmasın (1.12;
+  // kuyruk işinin metni de sectionFields'ten geldiği için aynı biçimde karşılaştırılır)
+  if (since) {
+    const trNow = new Map((await sectionFields(scope, "tr", section)).map((f) => [f.path, f.value]));
+    for (const it of items) if (trNow.get(it.id) !== it.text) delete r.out[it.id];
+  }
   const manual = since
     ? new Set(
         (
@@ -233,60 +239,96 @@ async function runItemJob(job: ItemJob): Promise<{ ok: boolean; error?: string }
   if (!translationConfigured()) return { ok: true, error: "Otomatik çeviri kapalı." };
   const r = await translateFromTurkish(items, `${def.label} list item on www.dndcyprus.com`);
   if (!r.ok) return { ok: false, error: r.error };
+  // çeviri 10–40 sn sürer: yazmadan önce kayıt yeniden okunur, yalnız o arada değişmeyen alanlara yazılır ve yazım
+  // updatedAt koşuluyla yapılır (1.12: kuyruk, bu sırada panelden kaydedilen yeni metni/görseli eski kopyayla eziyordu)
+  const fresh = await prisma.contentItem.findUnique({ where: { id: row.id } });
+  if (!fresh) return { ok: true }; // bu arada silindi
+  const cur = { ...(fresh.data as Record<string, unknown>) };
   let filled = 0;
   for (const it of items) {
     const rec = r.out[it.id];
     if (!rec) continue;
-    const now = { ...((data[it.id] ?? {}) as Record<string, unknown>) };
+    const now = { ...((cur[it.id] ?? {}) as Record<string, unknown>) };
+    if (asText(now.tr).trim() !== it.text) continue; // Türkçe bu arada değişti: yeni metnin çevirisi kendi kaydında / işinde
     for (const [l, was] of Object.entries(job.snapshot[it.id] ?? {})) {
       if (asText(now[l]).trim() !== was) continue; // sırada beklerken o dil elle yazıldı → dokunma
       now[l] = valueFor(it.kind, rec[l as TargetLocale]);
       filled++;
     }
-    data[it.id] = now;
+    cur[it.id] = now;
   }
   if (filled) {
-    await prisma.contentItem.update({ where: { id: row.id }, data: { data: data as object } });
-    await prisma.contentLog.create({ data: { area: def.label, action: "otomatik çeviri", detail: `${def.title(data).slice(0, 120)}: 4 dile çevrildi (sıradan)`, author: AUTO_TRANSLATOR } });
+    const w = await prisma.contentItem.updateMany({ where: { id: fresh.id, updatedAt: fresh.updatedAt }, data: { data: cur as object } });
+    if (!w.count) return { ok: false, error: "Kayıt çeviri sırasında değişti; sonraki çalışmada yeniden denenecek." };
+    await prisma.contentLog.create({ data: { area: def.label, action: "otomatik çeviri", detail: `${def.title(cur).slice(0, 120)}: 4 dile çevrildi (sıradan)`, author: AUTO_TRANSLATOR } });
     refresh([...allRoutes(def.routes), ...(collection === "haber" ? ["/sitemap.xml"] : [])]);
   }
   return { ok: true };
 }
 
-/** Bekleyen çevirileri dener (süre bütçesi içinde). Başaran ve artık gerekmeyen işler kuyruktan çıkar. */
+const jobKey = (j: TranslateJob) => (j.kind === "section" ? `s|${j.scope}|${j.section}` : `i|${j.collection}|${j.key}`);
+
+/**
+ * Bekleyen çevirileri dener (süre bütçesi içinde). Başaran ve artık gerekmeyen işler kuyruktan çıkar. Kuyruk her işten önce ve
+ * sonra kaydedilir, deneme sayısı iş başlamadan artar (1.12: tek iş 40 sn+ sürüp işlev 120 sn'de kesilince kuyruk hiç
+ * kaydedilmiyor, deneme sayılmıyor, biten bölümler her 10 dakikada yeniden çevriliyordu).
+ */
 export async function processTranslationQueue(budgetMs = 50_000) {
   const st = await loadQueue();
   if (!st.jobs.length) return { done: 0, left: 0, failed: 0 };
   const start = Date.now();
-  const left: TranslateJob[] = [];
+  let queue = [...st.jobs];
   let done = 0;
   let failed = 0;
   let dropped = st.dropped ?? 0;
-  for (const job of st.jobs) {
-    if (Date.now() - start > budgetMs) {
-      left.push(job);
+  // okuduğumuz ya da yazdığımız işler; kuyrukta bunların dışında görünen iş çalışırken yeni eklenmiştir
+  const known = new Set(st.jobs.map((j) => JSON.stringify(j)));
+  const pull = async () => {
+    const fresh = await loadQueue();
+    for (const j of fresh.jobs) if (!known.has(JSON.stringify(j))) queue = mergeJob(queue, j);
+  };
+  const save = async () => {
+    for (const j of queue) known.add(JSON.stringify(j));
+    await saveQueue({ jobs: queue, lastRunAt: Date.now(), dropped });
+  };
+  for (const key of st.jobs.map(jobKey)) {
+    if (Date.now() - start > budgetMs) break;
+    const job = queue.find((j) => jobKey(j) === key);
+    if (!job) continue;
+    if (job.tries >= MAX_TRIES) {
+      queue = queue.filter((j) => j !== job);
+      dropped++;
+      await pull();
+      await save();
       continue;
     }
+    const attempt: TranslateJob = { ...job, tries: job.tries + 1 };
+    queue = queue.map((j) => (j === job ? attempt : j));
+    await pull();
+    await save();
     let r: { ok: boolean; error?: string };
     try {
-      r = job.kind === "section" ? await runSectionJob(job) : await runItemJob(job);
+      r = attempt.kind === "section" ? await runSectionJob(attempt) : await runItemJob(attempt);
     } catch (e) {
       r = { ok: false, error: (e as Error).message.slice(0, 200) };
     }
-    if (r.ok) done++;
-    else if (job.tries + 1 >= MAX_TRIES) dropped++;
-    else {
-      failed++;
-      left.push({ ...job, tries: job.tries + 1, error: r.error });
+    await pull();
+    const cur = queue.find((j) => jobKey(j) === key);
+    // çalışırken aynı kayda yeni iş birleştiyse (yeni alan) iş kuyrukta kalır; yoksa sonuca göre çıkar ya da hatası yazılır
+    if (cur === attempt) {
+      if (r.ok) queue = queue.filter((j) => j !== cur);
+      else if (attempt.tries >= MAX_TRIES) {
+        queue = queue.filter((j) => j !== cur);
+        dropped++;
+      } else queue = queue.map((j) => (j === cur ? { ...cur, error: r.error } : j));
     }
+    if (r.ok) done++;
+    else failed++;
+    await save();
   }
-  // çalışırken yeni gelen işler kaybolmasın: kuyruğu yeniden okuyup birleştir
-  const fresh = await loadQueue();
-  const known = new Set(st.jobs.map((j) => JSON.stringify(j)));
-  let jobs = left;
-  for (const j of fresh.jobs) if (!known.has(JSON.stringify(j))) jobs = mergeJob(jobs, j);
-  await saveQueue({ jobs, lastRunAt: Date.now(), dropped });
-  return { done, left: jobs.length, failed };
+  await pull();
+  await save();
+  return { done, left: queue.length, failed };
 }
 
 /** Panel için kısa özet */

@@ -133,7 +133,7 @@ export default async function TodayPage() {
       </h1>
       <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-slate-600">
         {total ? `Bugün seni bekleyen ${total} iş var: ${parts.join(", ")}.` : "Bugün bekleyen iş yok: bütün mesajlar cevaplı, aramalar tamam."}
-        {thisWeek ? ` Bu hafta ${thisWeek} talep geldi.` : ""}
+        {thisWeek ? ` Son 7 günde ${thisWeek} talep geldi.` : ""}
       </p>
 
       {/* 30.11 kullanıcı: "her kolon aynı yükseklikte bitmeli", "sonsuza kadar aşağı kaymasın": xl'de üç sütun aynı satırda biter;
@@ -206,11 +206,11 @@ export default async function TodayPage() {
         <section className="flex min-w-0 flex-col gap-6" aria-label="Sayılar">
           <div className="grid grid-cols-2 gap-4">
             <div className="flex min-h-[150px] flex-col justify-between rounded-3xl bg-[#0d6570] p-5 text-white">
-              <p className="text-[13px] font-medium text-white/80">Bu hafta gelen talep</p>
+              <p className="text-[13px] font-medium text-white/80">Son 7 günde gelen talep</p>
               <div>
                 <p className="font-display text-[44px] leading-none">{thisWeek}</p>
                 <p className="mt-2 text-[13px] text-white/85">
-                  {lastWeek || thisWeek ? (diff >= 0 ? `Geçen haftadan ${diff} fazla` : `Geçen haftadan ${-diff} az`) : "Son 7 gün"}
+                  {lastWeek || thisWeek ? (diff >= 0 ? `Önceki 7 günden ${diff} fazla` : `Önceki 7 günden ${-diff} az`) : "Son 7 gün"}
                 </p>
               </div>
             </div>
@@ -271,11 +271,11 @@ export default async function TodayPage() {
             {msgReady ? (
               <dl className="mt-4 grid grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-white p-3.5">
-                  <dt className="text-xs text-slate-500">Medyan ilk yanıt</dt>
+                  <dt className="text-xs text-slate-500">Mesai içi medyan yanıt</dt>
                   <dd className="mt-1 font-display text-2xl text-slate-900">{rs.median !== null ? durationLabel(rs.median) : "—"}</dd>
                 </div>
                 <div className="rounded-2xl bg-white p-3.5">
-                  <dt className="text-xs text-slate-500">1 saat içinde</dt>
+                  <dt className="text-xs text-slate-500">1 mesai saati içinde</dt>
                   <dd className="mt-1 font-display text-2xl text-slate-900">{rs.withinHourPct !== null ? `%${rs.withinHourPct}` : "—"}</dd>
                 </div>
                 <p className="col-span-2 text-[13px] text-slate-600">

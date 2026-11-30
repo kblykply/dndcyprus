@@ -29,7 +29,13 @@ export async function GET(req: NextRequest) {
   try {
     const rows = (await prisma.contactMessage.findMany({ orderBy: { createdAt: "desc" }, include: { notes: { orderBy: { createdAt: "asc" } } } })) as BackupRow[];
     const sent = await sendLeadBackup(rows);
-    return NextResponse.json({ ok: sent === true, count: rows.length });
+    if (sent !== true) {
+      // gönderilemedi: başarı gibi görünmesin, elle yeniden tetikleme 12 saat beklemesin (1.12)
+      lastRun = 0;
+      console.error("LEAD_BACKUP_ERROR", { code: "SEND_FAILED" });
+      return NextResponse.json({ ok: false, count: rows.length }, { status: 502 });
+    }
+    return NextResponse.json({ ok: true, count: rows.length });
   } catch (error) {
     const e = error as { code?: unknown; name?: unknown } | null;
     console.error("LEAD_BACKUP_ERROR", { code: e?.code, name: e?.name });

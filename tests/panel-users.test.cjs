@@ -242,7 +242,7 @@ test("deleted leads leave the statistics; conversations without a lead stay", ()
   assert.deepEqual(Object.keys(v.withoutDeleted(convs, new Set([1]))), ["a", "c"]);
 });
 
-test("unanswered conversations behind the score count, newest first, last hour excluded", () => {
+test("unanswered conversations behind the score count, newest first, conversations still within their reply window excluded", () => {
   const r = loadTypeScript("lib/responder-score.ts");
   const H = 3600_000;
   const now = Date.parse("2026-11-27T20:00:00Z");
@@ -255,7 +255,8 @@ test("unanswered conversations behind the score count, newest first, last hour e
     f: { l: 6, t: 1, f: now - 9 * 24 * H, r: null },
   };
   const list = r.unansweredConvs(convs, now, 7);
-  assert.deepEqual(JSON.parse(JSON.stringify(list.map((x) => x.id))), ["a", "b"]);
+  // now = Cuma 22:00 Kıbrıs: "a" Cuma 20:00'de (mesai dışı) geldi, son yanıt anı Cumartesi 10:00 → henüz yanıtsız sayılmaz (1.12)
+  assert.deepEqual(JSON.parse(JSON.stringify(list.map((x) => x.id))), ["b"]);
   assert.equal(r.responderScore(convs, now, 7).stats.neverAnswered, list.length);
 });
 

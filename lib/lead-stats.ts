@@ -75,7 +75,8 @@ export function periodBuckets(period: OverviewPeriod, now: Date, leads: { create
   const from = period === "tumu" ? null : starts[0];
   return {
     from,
-    prevFrom: from ? cyprusMonthStart(now, -(2 * months - 1)) : null,
+    // önceki dönem bu dönemle aynı uzunlukta (1.12: 11 ay + bu ayın geçen günleri, 12 tam ayla kıyaslanıp hep eksi çıkıyordu)
+    prevFrom: from ? new Date(from.getTime() - (now.getTime() - from.getTime())) : null,
     prevTo: from,
     granularity: "month" as const,
     keys: starts.map((d) => ({

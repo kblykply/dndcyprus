@@ -57,6 +57,7 @@ export default function ItemForm({
   shared,
   perLocale,
   initial,
+  base,
   published,
   uploadEnabled,
   autoTranslate,
@@ -67,6 +68,8 @@ export default function ItemForm({
   shared: ItemFieldDef[];
   perLocale: ItemFieldDef[];
   initial: Record<string, string>;
+  /** form açıldığındaki değerlerin özeti: bu arada değişen alanlar kaydette silinmesin (lib/content/item-merge) */
+  base: string;
   published: boolean;
   uploadEnabled: boolean;
   autoTranslate: boolean;
@@ -79,6 +82,7 @@ export default function ItemForm({
     <form key={state?.at ?? 0} action={action} className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
       <input type="hidden" name="collection" value={collection} />
       <input type="hidden" name="key" value={itemKey} />
+      {base ? <input type="hidden" name="$base" value={base} /> : null}
       {state?.error ? (
         <p role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {state.error}

@@ -194,7 +194,7 @@ export default function ContactCard({
       project: selectedProject || undefined,
       unitType: mode === "lead" ? (choice || undefined) : undefined,
       form: mode === "contact" ? "contact" : (mode === "lead" ? "lead" : "home"),
-      company: v("company"),
+      company: v("az_hp_x"),
     });
     if (result.ok) {
       // teşekkür ekranındaki WhatsApp mesajı formdaki bilgilerle (ad + proje / daire tipi ya da konu)
@@ -245,7 +245,9 @@ export default function ContactCard({
             </div>
           ) : (
             <form className="az-f" onSubmit={onSubmit} noValidate aria-describedby={Object.keys(errors).length ? `${uid}-err` : undefined}>
-              <input type="text" name="company" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: -9999, opacity: 0 }} />
+              {/* bal küpü: adı tarayıcının otomatik doldurduğu bir türe benzemez (1.12: "company" adres doldurmada şirket adıyla dolup
+                  gerçek ziyaretçinin talebini sessizce düşürebiliyordu) */}
+              <input type="text" name="az_hp_x" tabIndex={-1} autoComplete="off" aria-hidden="true" style={{ position: "absolute", left: -9999, opacity: 0 }} />
               <div className="az-field az-wide"><label htmlFor={`${uid}-n`}>{t.name}</label><input id={`${uid}-n`} name="name" type="text" autoComplete="name" placeholder={t.namePh} required aria-invalid={errors.name || undefined} /></div>
               <div className="az-field az-wide"><label htmlFor={`${uid}-p`}>{t.phone}</label><PhoneField id={`${uid}-p`} locale={locale} invalid={errors.phone} /></div>
               <div className="az-field"><label htmlFor={`${uid}-e`}>{t.email}</label><input id={`${uid}-e`} name="email" type="email" autoComplete="email" placeholder={t.emailPh} required aria-invalid={errors.email || undefined} /></div>

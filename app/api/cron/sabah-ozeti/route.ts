@@ -52,11 +52,13 @@ export async function GET(req: NextRequest) {
     const leads = rows as BoardLead[];
     const active = users.filter((u) => u.active && u.email);
     const digest = buildDigest(leads, state, now);
-    const sent = await sendDigest(digest, day, digestRecipients(active.map((u) => u.email!)));
+    // ?zorla=1 deneme gönderimidir: kendi tekillik anahtarıyla gider ve günü "gönderildi" diye işaretlemez (09:00 özeti yine gider; 1.12)
+    const idem = force ? `${day}-zorla-${now.getTime()}` : day;
+    const sent = await sendDigest(digest, idem, digestRecipients(active.map((u) => u.email!)));
     const waiting = waitingMessages(leads, state, now);
     const waitingTo = [...new Set([...responderEmails(), ...active.filter((u) => u.role === "satis").map((u) => u.email!.toLowerCase())])];
-    const waitingSent = waitingTo.length ? await sendWaiting(waiting, now, day, waitingTo) : null;
-    if (sent) await prisma.syncState.upsert({ where: { key: KEY }, create: { key: KEY, data: { day, at: now.toISOString() } }, update: { data: { day, at: now.toISOString() } } });
+    const waitingSent = waitingTo.length ? await sendWaiting(waiting, now, idem, waitingTo) : null;
+    if (sent && !force) await prisma.syncState.upsert({ where: { key: KEY }, create: { key: KEY, data: { day, at: now.toISOString() } }, update: { data: { day, at: now.toISOString() } } });
     return NextResponse.json({ ok: sent === true, synced: sync ? sync.conversations ?? 0 : null, waiting: waiting.length, waitingSent, yesterday: digest.yesterday.length });
   } catch (error) {
     const e = error as { code?: unknown; name?: unknown } | null;

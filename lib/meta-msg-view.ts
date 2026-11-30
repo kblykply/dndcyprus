@@ -3,6 +3,7 @@
 // bağlantısı. Kaynak: mesaj senkronunun sohbet hafızası (SyncState "meta-mesaj"). Saf yardımcılar (testli).
 import type { ConvMemo, MetaMsgState } from "./meta-messages";
 import { statusInfo } from "./lead-status";
+import { replySummary } from "./responder-score";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -97,13 +98,17 @@ export function conversationLink(raw: string) {
   }
 }
 
-/** Dönemde ilk mesajı gelen sohbetlerin ilk cevap istatistiği */
+/**
+ * Dönemde ilk mesajı gelen sohbetlerin ilk cevap istatistiği. Performans sayfasıyla aynı kural (lib/responder-score):
+ * medyan ve "1 saat içinde" mesai saatinde gelen sohbetlerden, süre yalnız mesai saatinden; yanıt süresi dolmamış sohbet sayılmaz.
+ */
 export function replyStats(state: MetaMsgState | null | undefined, from: number | null, now = Date.now()) {
-  const list = Object.values(state?.convs ?? {}).filter((m) => m.f !== undefined && (from === null || m.f! >= from) && m.f! <= now);
-  const answered = list.filter((m) => typeof m.r === "number").map((m) => m.r as number).sort((a, b) => a - b);
-  const median = answered.length ? answered[Math.floor((answered.length - 1) / 2)] : null;
-  const withinHour = answered.filter((r) => r <= HOUR).length;
-  // cevapsız kalanlar: ilk mesajdan beri ekip hiç yazmadı (a yok) ve sohbetin başı görülebildi
-  const unanswered = list.filter((m) => m.r === null && !m.a).length;
-  return { conversations: list.length, answered: answered.length, median, withinHourPct: answered.length ? Math.round((withinHour / answered.length) * 100) : null, unanswered };
+  const s = replySummary(state?.convs ?? {}, now, from);
+  return {
+    conversations: s.conversations,
+    answered: s.answered,
+    median: s.workMedian,
+    withinHourPct: s.workWithinHour === null ? null : Math.round(s.workWithinHour * 100),
+    unanswered: s.neverAnswered,
+  };
 }

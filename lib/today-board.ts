@@ -69,12 +69,17 @@ export type FunnelStep = { key: string; label: string; count: number };
 export function funnel(leads: BoardLead[], from: Date | null) {
   const cur = leads.filter((l) => isSalesLead(l) && (!from || l.createdAt >= from));
   const st = (l: BoardLead) => statusInfo(l.status).key;
+  // her adım bir öncekinin alt kümesi (1.12: numarasız ama durumu değişen mesaj talepleri "Ulaşıldı"yı "Numara bıraktı"dan
+  // büyük gösterip adım yüzdesini %150 yapıyordu)
+  const withContact = cur.filter((l) => l.phone || l.email.trim());
+  const reached = withContact.filter((l) => st(l) !== "yeni");
+  const talking = reached.filter((l) => st(l) === "gorusuluyor" || st(l) === "satis");
   const steps: FunnelStep[] = [
     { key: "geldi", label: "Talep geldi", count: cur.length },
-    { key: "numara", label: "Numara / e-posta bıraktı", count: cur.filter((l) => l.phone || l.email.trim()).length },
-    { key: "ulasildi", label: "Ulaşıldı", count: cur.filter((l) => st(l) !== "yeni").length },
-    { key: "gorusuluyor", label: "Görüşülüyor", count: cur.filter((l) => st(l) === "gorusuluyor" || st(l) === "satis").length },
-    { key: "satis", label: "Satış", count: cur.filter((l) => st(l) === "satis").length },
+    { key: "numara", label: "Numara / e-posta bıraktı", count: withContact.length },
+    { key: "ulasildi", label: "Ulaşıldı", count: reached.length },
+    { key: "gorusuluyor", label: "Görüşülüyor", count: talking.length },
+    { key: "satis", label: "Satış", count: talking.filter((l) => st(l) === "satis").length },
   ];
   // en büyük kayıp: bir önceki adıma göre en çok düşüş (satıştan önceki adımlar; az veride yanıltmasın diye en az 5 kişi)
   let drop: { from: FunnelStep; to: FunnelStep; lostPer100: number } | null = null;
@@ -111,11 +116,14 @@ const DOW = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 export function weekStrip(leads: BoardLead[], now: Date) {
   const { dow } = cyprusClock(now);
   const today = cyprusDayKey(now);
+  const [ty, tm, td] = today.split("-").map(Number);
   const open = leads.filter((l) => l.followUpAt && !["satis", "olumsuz", "satis_disi"].includes(statusInfo(l.status).key));
   return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now.getTime() + (i - dow) * DAY);
+    // takvim günü Kıbrıs tarihinden (öğlen 12:00 UTC = aynı gün Kıbrıs'ta): "now ± k·24 saat" saat geçişi gecesi bir günü
+    // iki kez gösterip pazartesiyi düşürüyordu (1.12)
+    const d = new Date(Date.UTC(ty, tm - 1, td + (i - dow), 12));
     const key = cyprusDayKey(d);
-    return { key, dow: DOW[i], day: cyprusClock(d).day, count: open.filter((l) => cyprusDayKey(l.followUpAt!) === key).length, today: key === today, past: key < today };
+    return { key, dow: DOW[i], day: d.getUTCDate(), count: open.filter((l) => cyprusDayKey(l.followUpAt!) === key).length, today: key === today, past: key < today };
   });
 }
 
