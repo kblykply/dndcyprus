@@ -30,7 +30,7 @@ import WaQuick from "./WaQuick";
 import { guessWaLang } from "@/lib/wa-templates";
 import { dateToCyprusInputs, dueFollowUps, followUpLabel, followUpState } from "@/lib/lead-followup";
 import { metaLeadsConfigured } from "@/lib/meta-leads";
-import { AutoSubmitSelect, SelectAll, SelectedCount } from "./LeadControls";
+import { AutoSubmitSelect, ScrollToHash, SelectAll, SelectedCount } from "./LeadControls";
 import { pageLabelText } from "@/lib/page-label";
 import { loadMetaMsgState } from "@/lib/meta-messages";
 import { MSG_RESPONDER, WAIT_ALERT_MS, answeredAt, durationLabel, inboxUrl, noContact, threadsByLead, waitingSince, type Thread } from "@/lib/meta-msg-view";
@@ -729,6 +729,7 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<SP>
             aria-label="Talep ayrıntısı"
             id="talep"
           >
+            <ScrollToHash id="talep" dep={detail.id} />
             <div>
             {explicit ? (
               <Link href={qs(sp, { id: undefined })} className="flex items-center gap-2 border-b border-slate-100 px-5 py-3 text-sm font-medium text-teal-700 xl:hidden">

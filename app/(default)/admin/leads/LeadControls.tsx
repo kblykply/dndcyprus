@@ -2,7 +2,7 @@
 "use client";
 
 import type { ReactNode, SelectHTMLAttributes, ButtonHTMLAttributes } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** Seçim değişince bulunduğu formu gönderir (durum, proje, kaynak, dönem) */
 export function AutoSubmitSelect(props: SelectHTMLAttributes<HTMLSelectElement> & { children: ReactNode }) {
@@ -58,4 +58,19 @@ export function ConfirmButton({ message, className, children, ...rest }: { messa
       {children}
     </button>
   );
+}
+
+/**
+ * Başka sayfadan "#talep" ile gelinince (Bugün, Genel Bakış, Performans) sayfayı kişinin kartına kaydırır; Next.js sayfa
+ * geçişinde adres işaretine kaydırmadığı için (30.11 kullanıcı: "ilgili kişiye tıklayınca kart açılmıyor").
+ */
+export function ScrollToHash({ id, dep }: { id: string; dep: string | number }) {
+  useEffect(() => {
+    if (window.location.hash !== `#${id}`) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    const t = window.setTimeout(() => el.scrollIntoView({ block: "start" }), 60);
+    return () => window.clearTimeout(t);
+  }, [id, dep]);
+  return null;
 }
