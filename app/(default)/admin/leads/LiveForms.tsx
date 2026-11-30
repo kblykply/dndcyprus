@@ -50,8 +50,10 @@ function useToastOn(state: LiveState) {
 
 export function NoteForm({ leadId, author }: { leadId: number; author: string }) {
   const [state, action, pending] = useActionState<LiveState, FormData>(addLeadNoteLive, undefined);
-  // başarılı kayıttan sonra yazı kutusu boşalır (anahtar değişince form yeniden kurulur); hata olursa yazılan kalır
-  const formKey = state?.ok ? state.at : "f";
+  // başarılı kayıttan sonra yazı kutusu boşalır (anahtar değişince form yeniden kurulur); hata olursa yazılan kalır. Talep
+  // anahtarda: başka talep açılınca (yalnız ?id değişir, Next bileşeni yeniden kurmaz) yazılan not yeni talebe taşınmaz (30.11).
+  // Dışarıdan bileşene anahtar vermek canlıda Durum kutusunu çoğalttı; sıfırlama bileşenin içinde yapılır.
+  const formKey = state?.ok ? `${leadId}-${state.at}` : `f-${leadId}`;
   useToastOn(state);
   return (
     <>
@@ -185,7 +187,7 @@ export function FollowUpForm({
   const op = useRef<HTMLInputElement>(null);
   const input = "h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-500/20";
   return (
-    <form action={action} key={`${assignee}|${date}|${time}`} className="border-t border-slate-100 px-5 py-4">
+    <form action={action} key={`${leadId}|${assignee}|${date}|${time}`} className="border-t border-slate-100 px-5 py-4">
       <input type="hidden" name="id" value={leadId} />
       <input type="hidden" name="islem" defaultValue="kaydet" ref={op} />
       <p className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">

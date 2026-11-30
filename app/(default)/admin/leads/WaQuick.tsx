@@ -7,6 +7,12 @@ import { waLink, waTemplates, type WaLang } from "@/lib/wa-templates";
 
 export default function WaQuick({ number, name, project, lang: initial }: { number: string; name: string; project: string | null; lang: WaLang }) {
   const [lang, setLang] = useState<WaLang>(initial);
+  // başka talep açılınca (bileşen yeniden kurulmaz) dil o kişinin numarasına göre baştan seçilir
+  const [forNumber, setForNumber] = useState(number);
+  if (forNumber !== number) {
+    setForNumber(number);
+    setLang(initial);
+  }
   const list = waTemplates({ name, project }, lang);
   return (
     <details className="mx-5 mb-4 rounded-lg border border-slate-200 text-[13px]">

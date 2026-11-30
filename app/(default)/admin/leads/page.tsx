@@ -777,7 +777,6 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<Rec
 
             {!legacy ? (
               <StatusForm
-                key={detail.id}
                 leadId={detail.id}
                 status={statusInfo(detail.status).key}
                 options={LEAD_STATUSES.map((s) => ({ key: s.key, label: s.label }))}
@@ -824,11 +823,10 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<Rec
                 now={now}
               />
             ) : null}
-            {waNumber(detail.phone) ? <WaQuick key={detail.id} number={waNumber(detail.phone)} name={detail.name} project={detail.project} lang={guessWaLang(detail.phone)} /> : null}
+            {waNumber(detail.phone) ? <WaQuick number={waNumber(detail.phone)} name={detail.name} project={detail.project} lang={guessWaLang(detail.phone)} /> : null}
 
             {!legacy && fu ? (
               <FollowUpForm
-                key={detail.id}
                 leadId={detail.id}
                 assignee={fu.assignee ?? ""}
                 {...dateToCyprusInputs(fu.followUpAt)}
@@ -921,7 +919,7 @@ export default async function AdminLeadsPage(props: { searchParams?: Promise<Rec
                 </li>
               </ol>
               {!legacy ? (
-                <NoteForm key={detail.id} leadId={detail.id} author={author} />
+                <NoteForm leadId={detail.id} author={author} />
               ) : null}
             </div>
             </div>
