@@ -9,10 +9,10 @@ import { prisma } from "@/lib/prisma";
 import { contentEditor } from "@/lib/admin-auth";
 import { CONTENT_LOCALES, applyOverrides, fieldLabel, getAt, listOperation, listSources, postHtml, youtubeIdOf, type ContentLocale, type ListOp } from "@/lib/content/core";
 import { AUTO_TRANSLATOR, translateFromTurkish, translationConfigured } from "@/lib/content/translate";
-import { hashesOf, itemFormValues, mergeUntouched, parseBase } from "@/lib/content/item-merge";
+import { hashesOf, itemFormValues, mergeUntouched, norm, parseBase } from "@/lib/content/item-merge";
 import { enqueueTranslation, processTranslationQueue, translateItemData, translateSectionFields, type Changed } from "@/lib/content/translate-jobs";
 import { SCOPES, isScopeKey, type ScopeDef, type ScopeKey } from "@/lib/content/scopes";
-import { COLLECTIONS, allRoutes, ensureSeeded, isCollectionKey, sectionFields, slugify } from "@/lib/content/admin";
+import { COLLECTIONS, allRoutes, ensureSeeded, isCollectionKey, markCollectionSeeded, sectionFields, slugify } from "@/lib/content/admin";
 import type { CollectionKey } from "@/lib/content/store";
 
 const isLocale = (v: unknown): v is ContentLocale => typeof v === "string" && (CONTENT_LOCALES as readonly string[]).includes(v);
@@ -312,7 +312,12 @@ export async function saveItem(_prev: ItemFormState, formData: FormData): Promis
   }
   const tr = await translateItemData(collection, data, (prevRow?.data ?? null) as Record<string, unknown> | null);
   if (existing) {
-    // çeviri 10–40 sn sürebilir: yazım, okunduğundan beri değişmediyse yapılır; değiştiyse yeniden birleştirilir
+    // çeviri 10–40 sn sürebilir: yazım, okunduğundan beri değişmediyse yapılır; değiştiyse yeniden birleştirilir. Türkçesi bu
+    // kayıtta değişen alanın diğer dilleri yeniden birleştirmede alınmaz: bu arada kuyruk ESKİ Türkçenin çevirisini yazmış olabilir,
+    // alınırsa kuyruğa giden anlık görüntüyle tutmaz ve yeni Türkçe hiç çevrilmez (1.12 inceleme)
+    const prevV = itemFormValues(idef, prevRow!.data as Record<string, unknown>);
+    const dataV = itemFormValues(idef, data);
+    const trChanged = new Set(idef.perLocale.filter((f) => norm(dataV[`tr.${f.key}`] ?? "") !== norm(prevV[`tr.${f.key}`] ?? "")).map((f) => f.key));
     let row = prevRow!;
     for (let attempt = 0; ; attempt++) {
       const w = await prisma.contentItem.updateMany({
@@ -324,7 +329,7 @@ export async function saveItem(_prev: ItemFormState, formData: FormData): Promis
       if (!fresh) return failed("Kayıt bu sırada silindi.", formData);
       if (attempt >= 2) return failed("Kayıt bu sırada başka yerden değiştirildi; sayfayı yenileyip yeniden kaydedin.", formData);
       const rowData = row.data as Record<string, unknown>;
-      mergeUntouched(idef, data, hashesOf(idef, rowData), itemFormValues(idef, data), fresh.data as Record<string, unknown>);
+      mergeUntouched(idef, data, hashesOf(idef, rowData), itemFormValues(idef, data), fresh.data as Record<string, unknown>, (key, l) => l !== "tr" && trChanged.has(key));
       row = fresh;
     }
   } else {
@@ -361,6 +366,7 @@ async function itemAction(formData: FormData, op: "delete" | "toggle" | "up" | "
   const def = COLLECTIONS[collection];
   const name = def.title(row.data as Record<string, unknown>) || key;
   if (op === "delete") {
+    await markCollectionSeeded(collection); // son kayıt da silinirse koddaki varsayılanlar geri gelmez
     await prisma.contentItem.delete({ where: { id: row.id } });
     await prisma.contentLog.create({ data: { area: def.label, action: "silme", detail: name.slice(0, 160), author } });
   } else if (op === "toggle") {

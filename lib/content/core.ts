@@ -86,11 +86,76 @@ export function postHtml(v: string): string {
         .map((par) => `<p>${par.replace(/\n/g, "<br/>")}</p>`)
         .join("\n\n");
   h = h.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  return sanitizeHtml(h);
+}
+
+/*
+ * İzin listeli HTML temizleyici (1.12): eski kara liste "<img src=x/onerror=…>", "<svg/onload=…>", tırnaksız ya da
+ * "&#106;avascript:" bağlantılarını geçiriyordu. Yalnız aşağıdaki etiketler ve öznitelikler kalır; bağlantı/görsel adresi
+ * http(s), mailto, tel, site içi yol ya da # olmalı; etiket olmayan "<" metne çevrilir.
+ */
+const HTML_TAGS = new Set([
+  "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "u", "s", "small", "sub", "sup", "mark",
+  "a", "ul", "ol", "li", "blockquote", "figure", "figcaption", "img", "span", "div", "table", "thead", "tbody", "tfoot",
+  "tr", "th", "td", "code", "pre",
+]);
+const HTML_VOID = new Set(["br", "hr", "img"]);
+const HTML_ATTRS: Record<string, Set<string>> = {
+  "*": new Set(["class", "title", "lang", "dir"]),
+  a: new Set(["href", "target", "rel"]),
+  img: new Set(["src", "alt", "width", "height", "loading"]),
+  th: new Set(["colspan", "rowspan", "scope"]),
+  td: new Set(["colspan", "rowspan"]),
+  ol: new Set(["start", "type"]),
+};
+const DROP_WITH_CONTENT = /<\s*(script|style|iframe|object|embed|svg|math|template|noscript|textarea|select|frameset|frame|applet)\b[\s\S]*?<\s*\/\s*\1\s*>/gi;
+
+function decodeEntities(v: string) {
+  return v
+    .replace(/&#x([0-9a-f]+);?/gi, (_, n) => String.fromCodePoint(parseInt(n, 16) || 32))
+    .replace(/&#(\d+);?/g, (_, n) => String.fromCodePoint(Number(n) || 32))
+    .replace(/&colon;/gi, ":")
+    .replace(/&tab;|&newline;/gi, "")
+    .replace(/&amp;/gi, "&");
+}
+
+function safeUrl(v: string) {
+  const s = decodeEntities(v).replace(/[\u0000-\u0020\u007f-\u009f]/g, "");
+  if (/^(https?:|mailto:|tel:)/i.test(s)) return true;
+  // şemasız: site içi yol, # ya da göreli adres (":" ilk "/", "?" ya da "#"ten önce gelmemeli)
+  return !/^[^/?#]*:/.test(s);
+}
+
+const escAttr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function cleanTag(raw: string): string {
+  const m = /^<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([\s\S]*?)\/?\s*>$/.exec(raw);
+  if (!m) return raw.replace(/</g, "&lt;");
+  const [, close, name, rest] = m;
+  const tag = name.toLowerCase();
+  if (!HTML_TAGS.has(tag)) return "";
+  if (close) return HTML_VOID.has(tag) ? "" : `</${tag}>`;
+  const allowed = HTML_ATTRS[tag];
+  const out: string[] = [];
+  const re = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  for (let a; (a = re.exec(rest)); ) {
+    const key = a[1].toLowerCase();
+    const val = a[2] ?? a[3] ?? a[4] ?? "";
+    if (!HTML_ATTRS["*"].has(key) && !allowed?.has(key)) continue;
+    if ((key === "href" || key === "src") && !safeUrl(val)) continue;
+    out.push(` ${key}="${escAttr(decodeEntities(val))}"`);
+  }
+  if (tag === "a" && out.some((x) => x.startsWith(' target="_blank"')) && !out.some((x) => x.startsWith(" rel="))) out.push(' rel="noopener noreferrer"');
+  return `<${tag}${out.join("")}${HTML_VOID.has(tag) ? "/" : ""}>`;
+}
+
+export function sanitizeHtml(html: string): string {
+  if (!html) return html;
+  const h = html.replace(/<!--[\s\S]*?(-->|$)/g, "").replace(DROP_WITH_CONTENT, "");
   return h
-    .replace(/<\s*(script|style|iframe|object|embed)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
-    .replace(/<\s*\/?\s*(script|style|iframe|object|embed)\b[^>]*>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
+    .split(/(<[^<>]*>)/)
+    .map((part, i) => (i % 2 ? cleanTag(part) : part.replace(/</g, "&lt;")))
+    .join("");
 }
 
 export function walkFields(obj: unknown, prefix = "", out: Field[] = []): Field[] {

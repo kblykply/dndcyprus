@@ -70,14 +70,14 @@ export function funnel(leads: BoardLead[], from: Date | null) {
   const cur = leads.filter((l) => isSalesLead(l) && (!from || l.createdAt >= from));
   const st = (l: BoardLead) => statusInfo(l.status).key;
   // her adım bir öncekinin alt kümesi (1.12: numarasız ama durumu değişen mesaj talepleri "Ulaşıldı"yı "Numara bıraktı"dan
-  // büyük gösterip adım yüzdesini %150 yapıyordu)
-  const withContact = cur.filter((l) => l.phone || l.email.trim());
-  const reached = withContact.filter((l) => st(l) !== "yeni");
-  const talking = reached.filter((l) => st(l) === "gorusuluyor" || st(l) === "satis");
+  // büyük gösterip adım yüzdesini %150 yapıyordu). Görüşülen / satışa dönen talep numara bırakmamış olsa da (sohbetten
+  // ilerleyen mesaj talebi) bütün önceki adımlardan geçmiş sayılır: satış hiçbir zaman huniden düşmez.
+  const talking = cur.filter((l) => st(l) === "gorusuluyor" || st(l) === "satis");
+  const contact = (l: BoardLead) => !!(l.phone || l.email.trim());
   const steps: FunnelStep[] = [
     { key: "geldi", label: "Talep geldi", count: cur.length },
-    { key: "numara", label: "Numara / e-posta bıraktı", count: withContact.length },
-    { key: "ulasildi", label: "Ulaşıldı", count: reached.length },
+    { key: "numara", label: "Numara / e-posta bıraktı", count: cur.filter((l) => contact(l) || talking.includes(l)).length },
+    { key: "ulasildi", label: "Ulaşıldı", count: cur.filter((l) => (contact(l) && st(l) !== "yeni") || talking.includes(l)).length },
     { key: "gorusuluyor", label: "Görüşülüyor", count: talking.length },
     { key: "satis", label: "Satış", count: talking.filter((l) => st(l) === "satis").length },
   ];

@@ -144,7 +144,12 @@ const replyDeadline = (c: ConvMemo) => (isWorkTime(c.f!) ? HOUR : MORNING_GRACE)
  * Yanıt süresi henüz dolmamış, ekibin hiç yazmadığı sohbet: puana ve sayılara girmez (1.12: Cuma akşamı gelen mesajlar
  * Cumartesi 07:00'de "yanıtsız" sayılıp puanı düşürüyordu; eskiden yalnız son 1 saat dışarıda kalıyordu)
  */
-const pending = (c: ConvMemo, now: number) => !answered(c) && !c.a && workMs(c.f!, now) <= replyDeadline(c);
+const pending = (c: ConvMemo, now: number) =>
+  // en uzun mesaisiz ara Cumartesi 13:00 → Pazartesi 08:30 (43,5 sa) + 90 dk: 3 günden eski sohbet bekliyor olamaz (gün gün
+  // hesap yüzlerce eski yanıtsız sohbette sayfayı saniyelerce yavaşlatıyordu)
+  !answered(c) && !c.a && now - c.f! < 3 * DAY && workMs(c.f!, now) <= replyDeadline(c);
+/** Aralıkta mesai dışı süre var mı (1 günden uzun aralıkta hep vardır; hesap gerekmez) */
+const spansOffHours = (from: number, to: number) => to - from > DAY || to - from > workMs(from, to);
 
 /** Dönemde ilk mesajı gelen ve yanıt süresi dolan (ya da yanıtlanan) sohbet mi; from null = tüm zamanlar */
 const inPeriod = (c: ConvMemo, now: number, from: number | null) =>
@@ -172,10 +177,7 @@ function rawScore(convs: Record<string, ConvMemo>, now: number, from: number | n
   const morningOnTime = off.length ? off.filter((c) => answered(c) && workReply(c) <= MORNING_GRACE).length / off.length : null;
   const neverAnswered = list.filter((c) => !answered(c) && !c.a).length;
   // mesai dışı katkı: müşteri mesai dışında beklerken (mesai dışında yazdı ya da mesai bitti) mesaiyi beklemeden cevap verdi mi
-  const waitedOff = timed.filter((c) => {
-    const end = answered(c) ? c.f! + (c.r as number) : now;
-    return end - c.f! > workMs(c.f!, end);
-  });
+  const waitedOff = timed.filter((c) => spansOffHours(c.f!, answered(c) ? c.f! + (c.r as number) : now));
   const ownTime = waitedOff.filter(repliedOffHours);
   const ownRatio = waitedOff.length ? ownTime.length / waitedOff.length : null;
 

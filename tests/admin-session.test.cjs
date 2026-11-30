@@ -206,3 +206,18 @@ test("leads page permits a signed session and reads only the mocked database", a
   assert.ok(await AdminLeadsPage());
   assert.equal(queries, 1);
 });
+
+test("public routing: unsupported browser language goes to English (x-default), saved choice wins, malformed URL is 404 not 500 (1.12)", async () => {
+  const { middleware } = loadTypeScript("middleware.ts", { env: ENV, globals });
+  const go = async (headers) => new URL((await middleware(new NextRequest("https://local.test/", { headers }))).headers.get("location")).pathname;
+  assert.equal(await go({ "accept-language": "fr-FR,fr;q=0.9" }), "/en");
+  assert.equal(await go({ "accept-language": "tr-TR,tr;q=0.9,en;q=0.8" }), "/tr");
+  assert.equal(await go({}), "/tr");
+  assert.equal(await go({ "accept-language": "en-US", cookie: "locale=tr" }), "/tr");
+  const bad = await middleware(new NextRequest("https://local.test/tr/blog/g%FCzel-haber"));
+  assert.equal(new URL(bad.headers.get("x-middleware-rewrite")).pathname, "/tr/sayfa-bulunamadi");
+  const badEn = await middleware(new NextRequest("https://local.test/en/blog/%E0%A4"));
+  assert.equal(new URL(badEn.headers.get("x-middleware-rewrite")).pathname, "/en/sayfa-bulunamadi");
+  const ok = await middleware(new NextRequest("https://local.test/tr/blog/g%C3%BCzel-haber"));
+  assert.equal(ok.headers.get("x-middleware-next"), "1");
+});

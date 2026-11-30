@@ -102,12 +102,17 @@ export const getProject = cache(async (slug: ProjectPage["slug"], locale: Conten
 
 export type CollectionKey = "basin" | "ekip" | "etkinlik" | "haber";
 
+/** Liste bir kez panele aktarıldı mı: aktarıldıysa bütün kayıtları silinse de koddaki varsayılan liste geri gelmez (1.12) */
+export const collectionMarkerKey = (collection: CollectionKey) => `icerik-aktarildi:${collection}`;
+
 /** Liste veritabanına hiç aktarılmadıysa null (site koddaki listeyi kullanır) */
 export const getCollectionRows = cache(async (collection: CollectionKey) => {
   if (!hasDb()) return null;
   try {
     const rows = await prisma.contentItem.findMany({ where: { collection }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] });
-    return rows.length ? rows : null;
+    if (rows.length) return rows;
+    const marker = await prisma.syncState.findUnique({ where: { key: collectionMarkerKey(collection) }, select: { key: true } });
+    return marker ? rows : null;
   } catch {
     return null;
   }

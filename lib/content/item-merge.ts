@@ -24,7 +24,7 @@ export function itemFormValues(def: Def, d: Record<string, unknown>) {
 }
 
 /** Tarayıcı çok satırlı alanı CRLF ile gönderir; baştaki/sondaki boşluk kayıtta zaten atılır */
-const norm = (v: string) => v.replace(/\r\n?/g, "\n").trim();
+export const norm = (v: string) => v.replace(/\r\n?/g, "\n").trim();
 export const fieldHash = (v: string) => createHash("sha256").update(norm(v)).digest("base64url").slice(0, 16);
 
 /** Formun gizli "$base" alanı: açıldığındaki değerlerin kısa özetleri */
@@ -45,7 +45,15 @@ export function parseBase(raw: unknown): Record<string, string> | null {
  * data'yı yerinde günceller: tabana göre "benim" tarafı değişmemiş, "onların" tarafı değişmiş alanlarda onların değeri alınır.
  * base: alan adı → taban özeti; mine: alan adı → benim metnim; theirs: veritabanındaki güncel data. Kaç alan korunduğunu döner.
  */
-export function mergeUntouched(def: Def, data: Record<string, unknown>, base: Record<string, string>, mine: Record<string, string>, theirs: Record<string, unknown>) {
+export function mergeUntouched(
+  def: Def,
+  data: Record<string, unknown>,
+  base: Record<string, string>,
+  mine: Record<string, string>,
+  theirs: Record<string, unknown>,
+  /** true dönen alan/dilde her durumda benim değerim kalır */
+  keepMine?: (key: string, locale: string) => boolean,
+) {
   const now = itemFormValues(def, theirs);
   const take = (name: string) => base[name] !== undefined && fieldHash(mine[name] ?? "") === base[name] && fieldHash(now[name] ?? "") !== base[name];
   let kept = 0;
@@ -59,7 +67,7 @@ export function mergeUntouched(def: Def, data: Record<string, unknown>, base: Re
     const per = { ...((data[f.key] ?? {}) as Record<string, unknown>) };
     const cur = (theirs[f.key] ?? {}) as Record<string, unknown>;
     for (const l of CONTENT_LOCALES) {
-      if (!take(`${l}.${f.key}`)) continue;
+      if (keepMine?.(f.key, l) || !take(`${l}.${f.key}`)) continue;
       per[l] = cur[l] ?? (f.kind === "tags" ? [] : "");
       kept++;
     }

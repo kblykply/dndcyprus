@@ -7,7 +7,7 @@ import { HOME } from "@/lib/azure/home";
 import { getBlogPosts, getPages, getProject } from "@/lib/content/store";
 import { SECTION_IDS } from "@/lib/azure/nav";
 import { PROJECT_UI } from "@/lib/azure/project-ui";
-import { PROJECTS, SOCIALS, href, type Locale } from "@/lib/azure/site";
+import { PROJECTS, SOCIALS, contentHref, href, type Locale } from "@/lib/azure/site";
 import LogoTag from "../LogoTag";
 import Tech from "../project/Tech";
 import Amenities from "../project/Amenities";
@@ -148,7 +148,15 @@ export async function EventsSection({ locale }: { locale: Locale }) {
             );
             return (
               <li key={e.h} className={`rv d${k % 3}`}>
-                {e.href ? <Link href={href(locale, e.href)} prefetch={false}>{body}</Link> : <div>{body}</div>}
+                {e.href ? (
+                  contentHref(locale, e.href).external ? (
+                    <a href={contentHref(locale, e.href).href} target="_blank" rel="noopener noreferrer">{body}</a>
+                  ) : (
+                    <Link href={contentHref(locale, e.href).href} prefetch={false}>{body}</Link>
+                  )
+                ) : (
+                  <div>{body}</div>
+                )}
               </li>
             );
           })}

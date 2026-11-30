@@ -28,11 +28,23 @@ function pickLocale(req: NextRequest): Supported {
   for (const { lang } of prefs) {
     if (isSupported(lang)) return lang;
   }
-  return DEFAULT;
+  // tarayıcı dil bildirdi ama desteklenmiyor (fr, fa, zh…): sitenin hreflang x-default'u İngilizce (1.12); dil bildirmeyen → tr
+  return prefs.length ? "en" : DEFAULT;
 }
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // bozuk yüzde kodlaması (%E0%A4, Latin-1 "%FC"): dinamik sayfalar çözerken 500 veriyordu → 404 (1.12)
+  try {
+    decodeURIComponent(pathname);
+  } catch {
+    const first = pathname.split("/")[1];
+    const url = req.nextUrl.clone();
+    url.pathname = `/${isSupported(first) ? first : DEFAULT}/sayfa-bulunamadi`;
+    url.search = "";
+    return NextResponse.rewrite(url);
+  }
 
   /* ---------------- ADMIN GUARD ---------------- */
   if (pathname.startsWith("/admin")) {

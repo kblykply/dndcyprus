@@ -145,6 +145,14 @@ export const projectBySlug = (slug: ProjectSlug) => PROJECTS.find((p) => p.slug 
 
 export const href = (locale: Locale, path: string) => `/${locale}${path === "/" ? "" : path}`;
 
+/** Panelden girilen bağlantı: https olduğu gibi (dış), site içi yolun başındaki dil atılıp ziyaretçinin diline çevrilir (1.12) */
+export function contentHref(locale: Locale, v: string) {
+  const s = v.trim();
+  if (/^https?:\/\//i.test(s)) return { href: s, external: true };
+  const path = s.replace(/^\/(tr|en|de|ru|pl)(?=\/|$)/i, "") || "/";
+  return { href: href(locale, path.startsWith("/") ? path : `/${path}`), external: false };
+}
+
 export const NAV_COPY = {
   tr: {
     projects: "Projeler", all: "Tüm Projeler", allSub: "7 proje", about: "Hakkımızda", team: "Ekibimiz",

@@ -34,6 +34,13 @@ export default function AzureHeader({ locale }: { locale: Locale }) {
   const clean = stripLocale(pathname);
   const langTarget = (target: Locale) => href(target, clean.startsWith("/blog") && !LOCALE_META[target].blog ? "/" : clean); // blog artık her dilde (LOCALE_META.blog), kural yeni bir tek dilli bölüm için kalıyor
   const switchTo = (target: Locale) => {
+    // seçim hatırlanır: kök adres (dndcyprus.com) bir sonraki ziyarette bu dile gider (1.12: ara katman yalnız otomatik algılanan
+    // dili 1 yıl saklıyordu; menüden Türkçe seçen İngilizce tarayıcılı ziyaretçi hep /en'e dönüyordu)
+    try {
+      document.cookie = `locale=${target}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+    } catch {
+      /* çerez kapalı */
+    }
     if (target === locale) return;
     router.push(langTarget(target));
   };

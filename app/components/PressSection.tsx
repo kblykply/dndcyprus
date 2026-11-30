@@ -45,6 +45,7 @@ const fmtTR = (iso: string) =>
     year: 'numeric',
     month: 'long',
     day: '2-digit',
+    timeZone: 'UTC', // diğer diller gibi: batı saat diliminde bir gün geri görünmesin, hidrasyon uyuşmazlığı olmasın (1.12)
   }).format(new Date(iso));
 
 const byDateDesc = (a: PressItem, b: PressItem) =>

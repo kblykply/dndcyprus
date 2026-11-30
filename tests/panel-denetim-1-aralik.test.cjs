@@ -84,3 +84,56 @@ test("content item save keeps values the editor did not touch when the queue fil
   assert.deepEqual(J(data.t.en), ["x"]);
   assert.equal(m.parseBase("bozuk"), null);
 });
+
+test("blog HTML sanitizer: allow-list removes bypasses but keeps ordinary post markup (1.12)", () => {
+  const core = loadTypeScript("lib/content/core.ts");
+  const s = core.sanitizeHtml;
+  for (const bad of [
+    '<img src="x"/onerror=alert(1)>',
+    "<svg/onload=alert(1)>",
+    "<a href=javascript:alert(1)>x</a>",
+    '<a href="&#106;avascript:alert(1)">x</a>',
+    '<a href=" java\tscript:alert(1)">x</a>',
+    "<iframe src=//x></iframe>",
+    '<p style="x" onclick="alert(1)">a</p>',
+    "<scr<script>ipt>alert(1)</script>",
+    "<math><mi xlink:href=javascript:alert(1)>x</mi></math>",
+  ]) {
+    const out = s(bad);
+    assert.doesNotMatch(out, /onerror|onload|onclick|javascript|<svg|<iframe|<script|<math|style=/i, `${bad} → ${out}`);
+  }
+  assert.equal(s('<p>Merhaba <strong>dünya</strong><br/><a href="https://dndcyprus.com/tr" target="_blank">site</a></p>'),
+    '<p>Merhaba <strong>dünya</strong><br/><a href="https://dndcyprus.com/tr" target="_blank" rel="noopener noreferrer">site</a></p>');
+  assert.equal(s('<h2>Başlık</h2>\n<ul><li>bir</li></ul><img src="/a.jpg" alt="A &amp; B">'), '<h2>Başlık</h2>\n<ul><li>bir</li></ul><img src="/a.jpg" alt="A &amp; B"/>');
+  assert.equal(s("3 < 5 ve 5 > 3"), "3 &lt; 5 ve 5 > 3");
+  assert.equal(s('<a href="/tr/blog?x=1&amp;y=2">a</a>'), '<a href="/tr/blog?x=1&amp;y=2">a</a>');
+  assert.equal(s('<a href="mailto:info@dndcyprus.com">e</a>'), '<a href="mailto:info@dndcyprus.com">e</a>');
+});
+
+test("blog post pages are revalidated with their route-group pattern (1.12)", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const a = loadTypeScript("lib/content/admin.ts", { mocks: { "@/lib/prisma": { prisma: {} } } });
+  for (const [l, route] of Object.entries(a.BLOG_POST_ROUTE)) {
+    assert.ok(fs.existsSync(path.join(__dirname, "..", "app", route, "page.tsx")), `${l}: ${route}`);
+    assert.ok(a.COLLECTIONS.haber.routes(l).includes(route));
+  }
+});
+
+test("event links: https stays external, a typed language prefix follows the visitor's language (1.12)", () => {
+  const site = loadTypeScript("lib/azure/site.ts");
+  assert.deepEqual(J(site.contentHref("tr", "https://www.instagram.com/p/X")), { href: "https://www.instagram.com/p/X", external: true });
+  assert.deepEqual(J(site.contentHref("en", "/tr/blog/x")), { href: "/en/blog/x", external: false });
+  assert.deepEqual(J(site.contentHref("de", "/press")), { href: "/de/press", external: false });
+  assert.deepEqual(J(site.contentHref("ru", "/tr")), { href: "/ru", external: false });
+});
+
+test("save-time merge keeps the editor's side for fields whose Turkish changed (queue may have written the old text's translation)", () => {
+  const m = loadTypeScript("lib/content/item-merge.ts");
+  const def = { shared: [], perLocale: [{ key: "h", kind: "text" }] };
+  const row = { h: { tr: "Eski", en: "", de: "", ru: "", pl: "" } };
+  const data = { h: { tr: "Yeni", en: "", de: "", ru: "", pl: "" } };
+  const fresh = { h: { tr: "Eski", en: "Eski [en]", de: "Eski [de]", ru: "", pl: "" } };
+  m.mergeUntouched(def, data, m.hashesOf(def, row), m.itemFormValues(def, data), fresh, (k, l) => l !== "tr" && k === "h");
+  assert.deepEqual(J(data.h), { tr: "Yeni", en: "", de: "", ru: "", pl: "" });
+});

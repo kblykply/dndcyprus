@@ -9,7 +9,7 @@ import { PRESS_DEFAULTS } from "./defaults/press";
 import { TEAM_DEFAULTS } from "./defaults/team";
 import { EVENT_DEFAULTS } from "./defaults/events";
 import { BLOG_DEFAULTS } from "./defaults/blog";
-import type { CollectionKey } from "./store";
+import { collectionMarkerKey, type CollectionKey } from "./store";
 
 export type EditorField = Field & { original: string; overridden: boolean; /** başka dilde otomatik çeviriyle yazıldı */ auto: boolean };
 export type EditorList = { path: string; length: number; /** madde eklendi/silindi/taşındı */ overridden: boolean };
@@ -57,6 +57,18 @@ export async function overrideCounts(scope: ScopeKey, locale: ContentLocale) {
 }
 
 /* ---------------- Listeler ---------------- */
+
+/**
+ * Yazı sayfası şablonu, rota gruplarıyla: Next önbellek etiketi dosya yolunu içerir ("_N_T_/(english)/en/(main)/blog/[slug]/page").
+ * 1.12: "/en/blog/[slug]" hiçbir sayfayla eşleşmiyordu; düzenlenen / yayından kaldırılan yazının sayfası 24 saate kadar eski kalıyordu.
+ */
+export const BLOG_POST_ROUTE: Record<ContentLocale, string> = {
+  tr: "/(default)/tr/blog/[slug]",
+  en: "/(english)/en/(main)/blog/[slug]",
+  de: "/(deutsch)/de/(main)/blog/[slug]",
+  ru: "/(russian)/ru/(main)/blog/[slug]",
+  pl: "/(polish)/pl/(main)/blog/[slug]",
+};
 
 export type ItemFieldDef = {
   key: string;
@@ -174,7 +186,7 @@ export const COLLECTIONS: Record<CollectionKey, CollectionDef> = {
       { key: "content", label: "Yazı", kind: "html", required: true, hint: "Paragrafları boş satırla ayırın; **kalın** yazabilirsiniz. HTML de kullanılabilir (<p>, <a href=…>, <blockquote>)." },
       { key: "author", label: "İmza (isteğe bağlı)", kind: "text", hint: "Örnek: Basın bülteni — boşsa imza görünmez" },
     ],
-    routes: (l) => [`/${l}/blog`, `/${l}/press`, `/${l}/blog/[slug]`],
+    routes: (l) => [`/${l}/blog`, `/${l}/press`, BLOG_POST_ROUTE[l]],
     viewHref: (key) => `/tr/blog/${key}`,
   },
 };
@@ -184,9 +196,19 @@ export const isCollectionKey = (v: string): v is CollectionKey => Object.prototy
 const DEFAULTS: Record<CollectionKey, { id: string }[]> = { basin: PRESS_DEFAULTS, ekip: TEAM_DEFAULTS, etkinlik: EVENT_DEFAULTS, haber: BLOG_DEFAULTS };
 
 /** Liste veritabanında yoksa koddaki listeyi aktarır (ilk değişiklikten önce; tekrar çalışırsa bir şey yapmaz) */
+/** Liste panele aktarıldı işareti (bütün kayıtlar silinse de varsayılanlar geri gelmesin) */
+export async function markCollectionSeeded(collection: CollectionKey) {
+  const key = collectionMarkerKey(collection);
+  const data = { at: new Date().toISOString() };
+  await prisma.syncState.upsert({ where: { key }, create: { key, data }, update: {} });
+}
+
 export async function ensureSeeded(collection: CollectionKey, author: string) {
   const n = await prisma.contentItem.count({ where: { collection } });
   if (n) return false;
+  // bütün kayıtları bilerek silinmiş liste yeniden doldurulmaz (1.12: silinen kayıtlar sitede ve panelde geri çıkıyordu)
+  if (await prisma.syncState.findUnique({ where: { key: collectionMarkerKey(collection) }, select: { key: true } })) return false;
+  await markCollectionSeeded(collection);
   await prisma.contentItem.createMany({
     data: DEFAULTS[collection].map((d, i) => ({ collection, key: d.id, data: d as unknown as object, sortOrder: (i + 1) * 10, updatedBy: author })),
     skipDuplicates: true,
@@ -198,7 +220,8 @@ export async function ensureSeeded(collection: CollectionKey, author: string) {
 /** Liste kayıtları: veritabanında varsa oradan, yoksa koddaki varsayılan (henüz aktarılmamış) */
 export async function listItems(collection: CollectionKey) {
   const rows = await prisma.contentItem.findMany({ where: { collection }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] });
-  if (rows.length) return { seeded: true, items: rows.map((r) => ({ key: r.key, published: r.published, updatedAt: r.updatedAt as Date | null, data: r.data as Record<string, unknown> })) };
+  const emptied = !rows.length && !!(await prisma.syncState.findUnique({ where: { key: collectionMarkerKey(collection) }, select: { key: true } }));
+  if (rows.length || emptied) return { seeded: true, items: rows.map((r) => ({ key: r.key, published: r.published, updatedAt: r.updatedAt as Date | null, data: r.data as Record<string, unknown> })) };
   return { seeded: false, items: DEFAULTS[collection].map((d) => ({ key: d.id, published: true, updatedAt: null as Date | null, data: d as unknown as Record<string, unknown> })) };
 }
 

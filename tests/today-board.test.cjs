@@ -115,6 +115,9 @@ test("today-board: agenda puts waiting chats first, then today's calls, then unc
   const steps = b.funnel(g, ago(30 * DAY)).steps.map((s) => s.count);
   assert.deepEqual(J(steps), [16, 4, 3, 2, 1]);
   for (let i = 1; i < steps.length; i++) assert.ok(steps[i] <= steps[i - 1]);
+  // numara bırakmadan sohbetten satışa / görüşmeye dönen mesaj talebi huniden düşmez (1.12 inceleme)
+  const h = [...f, lead({ phone: null, form: "meta-mesaj", status: "satis", createdAt: ago(3 * DAY) }), lead({ phone: null, form: "meta-mesaj", status: "gorusuluyor", createdAt: ago(3 * DAY) })];
+  assert.deepEqual(J(b.funnel(h, ago(30 * DAY)).steps.map((s) => s.count)), [12, 6, 5, 4, 2]);
   assert.equal(fn.drop.to.key, "numara");
   assert.equal(fn.drop.lostPer100, 60);
 });
